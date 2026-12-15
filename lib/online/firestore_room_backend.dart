@@ -1,0 +1,122 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../engine/engine.dart';
+import 'room.dart';
+
+/// Rooms stored in Cloud Firestore, players identified by anonymous sign-in.
+/// The anonymous account stays on the phone, so reopening the app and
+/// joining the same code gives you your seat back.
+class FirestoreRoomBackend implements RoomBackend {
+  FirestoreRoomBackend({FirebaseFirestore? db, FirebaseAuth? auth})
+      : _db = db ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseFirestore _db;
+  final FirebaseAuth _auth;
+
+  @override
+  String get uid => _auth.currentUser!.uid;
+
+  @override
+  Future<void> signIn() async {
+    if (_auth.currentUser == null) await _auth.signInAnonymously();
+  }
+
+  DocumentReference<Map<String, dynamic>> _ref(String code) => _db.collection('rooms').doc(code);
+
+  @override
+  Future<String> createRoom({required int maxPlayers, required String name}) async {
+    await signIn();
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final code = Room.generateCode();
+      final ref = _ref(code);
+      final created = await _db.runTransaction((tx) async {
+        if ((await tx.get(ref)).exists) return false;
+        tx.set(ref, {
+          'hostUid': uid,
+          'status': RoomStatus.lobby.name,
+          'maxPlayers': maxPlayers,
+          'players': {
+            uid: {'name': name, 'color': Room.seatOrder(maxPlayers).first.name},
+          },
+          'colors': <String>[],
+          'actions': <Map<String, dynamic>>[],
+          'turn': null,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return true;
+      });
+      if (created) return code;
+    }
+    throw RoomException('Could not create a room. Please try again.');
+  }
+
+  @override
+  Future<Room> joinRoom(String code, {required String name}) async {
+    await signIn();
+    final ref = _ref(code);
+    return _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) throw RoomException('No game found with code $code');
+      final room = Room.fromMap(code, snap.data()!);
+      if (room.players.containsKey(uid)) return room; // rejoining
+      if (room.status != RoomStatus.lobby) throw RoomException('That game has already started');
+      final color = room.nextFreeColor;
+      if (color == null) throw RoomException('That game is full');
+      tx.update(ref, {
+        'players.$uid': {'name': name, 'color': color.name},
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return Room(
+        code: code,
+        hostUid: room.hostUid,
+        status: room.status,
+        maxPlayers: room.maxPlayers,
+        players: {
+          ...room.players,
+          uid: RoomPlayer(uid: uid, name: name, color: color),
+        },
+      );
+    });
+  }
+
+  @override
+  Future<void> startGame(String code) async {
+    final ref = _ref(code);
+    await _db.runTransaction((tx) async {
+      final room = Room.fromMap(code, (await tx.get(ref)).data()!);
+      if (room.hostUid != uid) throw RoomException('Only the host can start the game');
+      if (!room.canStart) throw RoomException('Waiting for more players');
+      final colors = room.seated.map((p) => p.color).toList();
+      tx.update(ref, {
+        'status': RoomStatus.playing.name,
+        'colors': colors.map((c) => c.name).toList(),
+        'turn': colors.first.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Stream<Room> watch(String code) => _ref(code)
+      .snapshots()
+      .where((s) => s.exists)
+      .map((s) => Room.fromMap(code, s.data()!));
+
+  @override
+  Future<void> submit(
+    String code,
+    GameAction action, {
+    required int index,
+    required PlayerColor? nextTurn,
+    required bool finished,
+  }) =>
+      _ref(code).update({
+        'actions': FieldValue.arrayUnion([Room.actionEntry(action, index)]),
+        'turn': nextTurn?.name,
+        if (finished) 'status': RoomStatus.finished.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+}

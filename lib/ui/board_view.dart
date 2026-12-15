@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
-import '../game/local_game_controller.dart';
+import '../game/game_controller.dart';
 import 'board_layout.dart';
 import 'board_painter.dart';
 import 'token_view.dart';
@@ -11,7 +11,7 @@ import 'token_view.dart';
 class BoardView extends StatelessWidget {
   const BoardView({super.key, required this.game});
 
-  final LocalGameController game;
+  final GameController game;
 
   static const _fan = [Offset(-0.22, -0.22), Offset(0.22, -0.22), Offset(-0.22, 0.22), Offset(0.22, 0.22)];
 

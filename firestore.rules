@@ -1,0 +1,74 @@
+rules_version = '2';
+
+// Ludo Friends: who may read and write game rooms.
+//
+// rooms/{code} holds the players, the list of actions (rolls and moves) and
+// whose turn it is. Every phone replays the actions to rebuild the board.
+// These rules make sure that:
+//   * only signed-in (anonymous) players can touch rooms,
+//   * you can only add yourself to a room, and only while it is in the lobby,
+//   * only the host can start the game,
+//   * only the player whose turn it is can add the next action, one at a
+//     time, without changing earlier ones.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{code} {
+      function signedIn() {
+        return request.auth != null;
+      }
+
+      function changedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      function validCreate() {
+        let d = request.resource.data;
+        return d.hostUid == request.auth.uid
+          && d.status == 'lobby'
+          && d.maxPlayers in [2, 4]
+          && d.players.keys().hasOnly([request.auth.uid])
+          && d.actions.size() == 0
+          && code.size() == 6;
+      }
+
+      function isJoin() {
+        let added = request.resource.data.players.diff(resource.data.players);
+        return resource.data.status == 'lobby'
+          && !(request.auth.uid in resource.data.players)
+          && changedKeys().hasOnly(['players', 'updatedAt'])
+          && added.affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.players.size() <= resource.data.maxPlayers;
+      }
+
+      function isStart() {
+        return resource.data.status == 'lobby'
+          && request.auth.uid == resource.data.hostUid
+          && request.resource.data.status == 'playing'
+          && resource.data.players.size() >= 2
+          && changedKeys().hasOnly(['status', 'colors', 'turn', 'updatedAt']);
+      }
+
+      // Exactly one new action, appended by the player whose turn it is.
+      // Every action carries its index n, so "one more, and all the old ones
+      // still there" means nothing earlier was changed.
+      function isAction() {
+        let old = resource.data.actions;
+        let now = request.resource.data.actions;
+        return resource.data.status == 'playing'
+          && request.auth.uid in resource.data.players
+          && resource.data.turn == resource.data.players[request.auth.uid].color
+          && changedKeys().hasOnly(['actions', 'turn', 'status', 'updatedAt'])
+          && request.resource.data.status in ['playing', 'finished']
+          && now.size() == old.size() + 1
+          && now.hasAll(old)
+          && now[old.size()].p == resource.data.turn
+          && now[old.size()].n == old.size();
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn() && validCreate();
+      allow update: if signedIn() && (isJoin() || isStart() || isAction());
+      allow delete: if false;
+    }
+  }
+}

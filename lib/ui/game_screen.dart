@@ -2,25 +2,45 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
+import '../game/game_controller.dart';
 import '../game/local_game_controller.dart';
+import '../game/online_game_controller.dart';
 import 'board_view.dart';
 import 'dice_view.dart';
 import 'palette.dart';
 import 'token_view.dart';
 
-/// Pass-and-play game on one phone.
+/// The board, a corner panel per player, and a status line. Works for both
+/// pass-and-play and online games; the controller decides who may act.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.playerCount});
+  const GameScreen({
+    super.key,
+    required this.title,
+    required this.create,
+    this.leaveMessage = 'This game will be lost.',
+    this.rematch,
+  });
 
-  final int playerCount;
+  /// Pass-and-play on this phone.
+  factory GameScreen.local(int playerCount) => GameScreen(
+        title: '$playerCount-player game',
+        create: () => LocalGameController(playerCount: playerCount),
+        rematch: () => GameScreen.local(playerCount),
+      );
+
+  final String title;
+  final GameController Function() create;
+  final String leaveMessage;
+
+  /// Builds a fresh screen for "Play again", or null to offer only "Home".
+  final GameScreen Function()? rematch;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final LocalGameController game =
-      LocalGameController(playerCount: widget.playerCount)..addListener(_onChange);
+  late final GameController game = widget.create()..addListener(_onChange);
   bool _resultsShown = false;
 
   void _onChange() {
@@ -46,11 +66,15 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Future<void> _confirmLeave() async {
+    if (game.state.isOver) {
+      Navigator.pop(context);
+      return;
+    }
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Leave game?'),
-        content: const Text('This game will be lost.'),
+        content: Text(widget.leaveMessage),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
@@ -62,11 +86,12 @@ class _GameScreenState extends State<GameScreen> {
 
   void _showResults() {
     final ranks = game.state.rankings;
+    final rematch = widget.rematch;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text('${ranks.first.label} wins!', textAlign: TextAlign.center),
+        title: Text('${game.nameOf(ranks.first)} wins!', textAlign: TextAlign.center),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -74,7 +99,7 @@ class _GameScreenState extends State<GameScreen> {
               ListTile(
                 dense: true,
                 leading: SizedBox(width: 28, height: 28, child: TokenView(color: ranks[i], size: 28)),
-                title: Text(ranks[i].label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                title: Text(game.nameOf(ranks[i]), style: const TextStyle(fontWeight: FontWeight.w600)),
                 trailing: Text(ordinals[i], style: Theme.of(dialogContext).textTheme.titleMedium),
               ),
           ],
@@ -87,16 +112,14 @@ class _GameScreenState extends State<GameScreen> {
             },
             child: const Text('Home'),
           ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => GameScreen(playerCount: widget.playerCount)),
-              );
-            },
-            child: const Text('Play again'),
-          ),
+          if (rematch != null)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => rematch()));
+              },
+              child: const Text('Play again'),
+            ),
         ],
       ),
     );
@@ -104,11 +127,15 @@ class _GameScreenState extends State<GameScreen> {
 
   String _status() {
     final s = game.state;
-    if (s.isOver) return '${s.rankings.first.label} wins!';
-    if (game.notice != null) return game.notice!;
-    if (game.rolling) return 'Rolling...';
-    final who = s.currentPlayer.label;
-    return s.phase == TurnPhase.roll ? '$who\'s turn: tap the dice' : '$who: tap a glowing token';
+    final g = game;
+    if (s.isOver) return '${g.nameOf(s.rankings.first)} wins!';
+    if (g is OnlineGameController && g.error != null) return g.error!;
+    if (g.notice != null) return g.notice!;
+    if (g.rolling) return '${g.nameOf(g.diceOwner)} is rolling...';
+    final online = g is OnlineGameController;
+    if (!g.isMyTurn) return 'Waiting for ${g.nameOf(s.currentPlayer)}...';
+    final who = online ? 'Your turn' : '${g.nameOf(s.currentPlayer)}\'s turn';
+    return s.phase == TurnPhase.roll ? '$who: tap the dice' : '$who: tap a glowing token';
   }
 
   @override
@@ -119,7 +146,7 @@ class _GameScreenState extends State<GameScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text('${widget.playerCount}-player game')),
+        appBar: AppBar(title: Text(widget.title)),
         body: SafeArea(
           child: ListenableBuilder(
             listenable: game,
@@ -139,6 +166,7 @@ class _GameScreenState extends State<GameScreen> {
                     child: Text(
                       _status(),
                       key: ValueKey(_status()),
+                      textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -159,12 +187,13 @@ class _GameScreenState extends State<GameScreen> {
 
     final active = !s.isOver && game.diceOwner == color;
     final rank = s.rankings.indexOf(color);
+    final name = game.nameOf(color);
     final children = [
       SizedBox(width: 28, height: 28, child: TokenView(color: color, size: 28)),
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          rank >= 0 ? '${color.label} · ${ordinals[rank]}' : color.label,
+          rank >= 0 ? '$name · ${ordinals[rank]}' : name,
           textAlign: mirror ? TextAlign.right : TextAlign.left,
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
           overflow: TextOverflow.ellipsis,

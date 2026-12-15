@@ -1,17 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
+import '../online/room.dart';
 import 'game_screen.dart';
+import 'online_menu_screen.dart';
 import 'palette.dart';
 import 'token_view.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.onlineBackend});
+
+  /// Null when online play isn't set up (no Firebase config).
+  final RoomBackend? onlineBackend;
 
   void _startLocal(BuildContext context, int players) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => GameScreen(playerCount: players)),
+      MaterialPageRoute(builder: (_) => GameScreen.local(players)),
+    );
+  }
+
+  void _openOnline(BuildContext context) {
+    final backend = onlineBackend;
+    if (backend == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Online play isn\'t set up yet')),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => OnlineMenuScreen(backend: backend)),
     );
   }
 
@@ -75,11 +94,11 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 32),
                   Text('Play online', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: null,
+                  FilledButton.tonalIcon(
+                    onPressed: () => _openOnline(context),
                     icon: const Icon(Icons.public),
-                    label: const Text('Create or join with a code (coming soon)'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    label: const Text('Create or join with a code'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
                   ),
                 ],
               ),
