@@ -15,12 +15,46 @@ class FirestoreRoomBackend implements RoomBackend {
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
 
+  /// Rooms are cleaned up this long after they were created.
+  static const roomLifetime = Duration(days: 2);
+
   @override
   String get uid => _auth.currentUser!.uid;
+
+  bool _tidied = false;
 
   @override
   Future<void> signIn() async {
     if (_auth.currentUser == null) await _auth.signInAnonymously();
+    if (!_tidied) {
+      _tidied = true;
+      deleteExpiredRooms(); // in the background; never holds up the player
+    }
+  }
+
+  /// Delete up to [limit] rooms whose expiry time has passed. Every phone
+  /// does a little of this when it goes online, which keeps the database
+  /// tidy without a paid server-side clean-up job.
+  Future<int> deleteExpiredRooms({int limit = 20}) async {
+    try {
+      final old = await _db
+          .collection('rooms')
+          .where('expireAt', isLessThan: Timestamp.now())
+          .limit(limit)
+          .get();
+      var deleted = 0;
+      for (final doc in old.docs) {
+        try {
+          await doc.reference.delete();
+          deleted++;
+        } catch (_) {
+          // Another phone got there first, or our clock is ahead: skip it.
+        }
+      }
+      return deleted;
+    } catch (_) {
+      return 0; // offline or similar; try again next time
+    }
   }
 
   DocumentReference<Map<String, dynamic>> _ref(String code) => _db.collection('rooms').doc(code);
@@ -45,6 +79,8 @@ class FirestoreRoomBackend implements RoomBackend {
           'turn': null,
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
+          // Deleted automatically after this by the Firestore TTL policy.
+          'expireAt': Timestamp.fromDate(DateTime.now().add(roomLifetime)),
         });
         return true;
       });

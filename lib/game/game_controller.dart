@@ -77,7 +77,15 @@ abstract class GameController extends ChangeNotifier {
   Future<void> present(GameAction action) => switch (action) {
         RollAction() => presentRoll(action),
         MoveAction() => presentMove(action),
+        ForfeitAction() => presentForfeit(action),
       };
+
+  Future<void> presentForfeit(ForfeitAction action) async {
+    final next = state.apply(action);
+    notice = '${nameOf(action.player)} left the game';
+    _commit(next);
+    notify();
+  }
 
   Future<void> presentRoll(RollAction action) async {
     final e = epoch;

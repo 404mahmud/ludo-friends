@@ -24,7 +24,7 @@ class BoardView extends StatelessWidget {
       final movable = game.movableTokens;
 
       final placed = [
-        for (final c in state.players)
+        for (final c in state.players.where((p) => !state.forfeited.contains(p)))
           for (var i = 0; i < Board.tokensPerPlayer; i++)
             (color: c, index: i, at: BoardLayout.positionOf(c, game.displayProgress(c, i), i)),
       ];

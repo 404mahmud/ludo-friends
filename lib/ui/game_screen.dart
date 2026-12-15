@@ -9,6 +9,7 @@ import 'board_view.dart';
 import 'dice_view.dart';
 import 'palette.dart';
 import 'token_view.dart';
+import 'turn_timer_bar.dart';
 
 /// The board, a corner panel per player, and a status line. Works for both
 /// pass-and-play and online games; the controller decides who may act.
@@ -68,6 +69,28 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _confirmLeave() async {
     if (game.state.isOver) {
       Navigator.pop(context);
+      return;
+    }
+    final g = game;
+    if (g is OnlineGameController && g.state.active.contains(g.myColor)) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Leave game?'),
+          content: Text(
+            'Leave for now: the others keep playing and your turns are played '
+            'for you until you come back. ${widget.leaveMessage}\n\n'
+            'Quit: you are out of this game for good.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, 'stay'), child: const Text('Stay')),
+            TextButton(onPressed: () => Navigator.pop(context, 'quit'), child: const Text('Quit game')),
+            FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: const Text('Leave for now')),
+          ],
+        ),
+      );
+      if (choice == 'quit') await g.forfeit();
+      if ((choice == 'quit' || choice == 'leave') && mounted) Navigator.pop(context);
       return;
     }
     final leave = await showDialog<bool>(
@@ -185,18 +208,54 @@ class _GameScreenState extends State<GameScreen> {
     final s = game.state;
     if (!s.players.contains(color)) return const Expanded(child: SizedBox(height: 64));
 
+    final g = game;
+    final online = g is OnlineGameController ? g : null;
     final active = !s.isOver && game.diceOwner == color;
     final rank = s.rankings.indexOf(color);
-    final name = game.nameOf(color);
+    final left = s.forfeited.contains(color);
+    final name = online?.shortNameOf(color) ?? game.nameOf(color);
+    final tag = left
+        ? 'Left'
+        : rank >= 0
+            ? ordinals[rank]
+            : online != null && online.isAway(color)
+                ? 'Away'
+                : online != null && online.isMe(color)
+                    ? 'You'
+                    : null;
+    final showTimer = online != null && !s.isOver && s.currentPlayer == color;
+    final align = mirror ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+
     final children = [
-      SizedBox(width: 28, height: 28, child: TokenView(color: color, size: 28)),
+      Opacity(
+        opacity: left ? 0.35 : 1,
+        child: SizedBox(width: 28, height: 28, child: TokenView(color: color, size: 28)),
+      ),
       const SizedBox(width: 8),
       Expanded(
-        child: Text(
-          rank >= 0 ? '$name · ${ordinals[rank]}' : name,
-          textAlign: mirror ? TextAlign.right : TextAlign.left,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          overflow: TextOverflow.ellipsis,
+        child: Column(
+          crossAxisAlignment: align,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              name,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (tag != null)
+              Text(
+                tag,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: tag == 'Away' || tag == 'Left' ? Colors.red.shade700 : color.dark,
+                ),
+              ),
+            if (showTimer) ...[
+              const SizedBox(height: 4),
+              TurnTimerBar(startedAt: online.turnStartedAt, limit: online.turnTimeout, color: color.dark),
+            ],
+          ],
         ),
       ),
       const SizedBox(width: 8),

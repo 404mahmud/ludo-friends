@@ -198,6 +198,58 @@ void main() {
       b.dispose();
     });
 
+    test('if a player goes quiet, the other phone plays for them', () async {
+      final a = OnlineGameController(
+        backend: alice,
+        room: server.rooms[code]!,
+        rollDice: dice([3, 6, 2]),
+        speed: 0,
+        turnTimeout: const Duration(milliseconds: 40),
+        followUpDelay: const Duration(milliseconds: 10),
+      );
+      await settle();
+      await a.roll(); // red rolls 3, no moves: yellow's turn, but bob is gone
+      for (var i = 0; i < 20 && server.rooms[code]!.actions.length < 4; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final actions = server.rooms[code]!.actions;
+      // Yellow: auto roll 6, auto move out, then the bonus roll (2) is auto too.
+      expect(actions.sublist(1, 4), [
+        const RollAction(yellow, 6, auto: true),
+        const MoveAction(yellow, 0, auto: true),
+        const RollAction(yellow, 2, auto: true),
+      ]);
+      await settle();
+      expect(a.isAway(yellow), isTrue);
+      a.dispose();
+    });
+
+    test('nobody stands in for you on your own turn', () async {
+      final a = OnlineGameController(
+        backend: alice,
+        room: server.rooms[code]!,
+        rollDice: dice([]),
+        speed: 0,
+        turnTimeout: const Duration(milliseconds: 20),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.rooms[code]!.actions, isEmpty, reason: 'red is alice herself');
+      a.dispose();
+    });
+
+    test('quitting a 2-player game hands the win to the other player', () async {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      await settle();
+      await b.forfeit();
+      await settle();
+      expect(a.state.isOver, isTrue);
+      expect(a.state.rankings, [red, yellow]);
+      expect(server.rooms[code]!.status, RoomStatus.finished);
+      a.dispose();
+      b.dispose();
+    });
+
     test('names show who is who', () async {
       final a = phone(alice, []);
       expect(a.nameOf(red), 'Alice (you)');

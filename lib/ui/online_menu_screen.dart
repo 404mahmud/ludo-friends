@@ -29,6 +29,9 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
     SharedPreferences.getInstance().then((prefs) {
       if (mounted && _name.text.isEmpty) _name.text = prefs.getString(_nameKey) ?? '';
     });
+    // Sign in early (also tidies up expired rooms). Failures surface later,
+    // when the player actually creates or joins a game.
+    widget.backend.signIn().catchError((_) {});
   }
 
   @override

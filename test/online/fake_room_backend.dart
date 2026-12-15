@@ -109,8 +109,16 @@ class _FakeBackend implements RoomBackend {
     final me = room.colorOf(uid);
     // Same checks as firestore.rules.
     if (room.status != RoomStatus.playing) throw StateError('not playing');
-    if (me == null || room.turn != me) throw StateError('not your turn ($uid)');
-    if (action.player != me) throw StateError('acting for someone else');
+    if (me == null) throw StateError('not in this room ($uid)');
+    if (action is ForfeitAction) {
+      if (action.player != me) throw StateError('quitting for someone else');
+    } else if (action.auto) {
+      // Standing in for an absent player (the real rules also check time).
+      if (action.player != room.turn) throw StateError('standing in out of turn');
+    } else {
+      if (room.turn != me) throw StateError('not your turn ($uid)');
+      if (action.player != me) throw StateError('acting for someone else');
+    }
     if (index != room.actions.length) throw StateError('wrong index $index');
     final updated = server._copy(
       room,

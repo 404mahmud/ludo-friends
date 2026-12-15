@@ -28,6 +28,7 @@ class GameState {
     this.lastRoll,
     this.sixesInRow = 0,
     this.rankings = const [],
+    this.forfeited = const [],
   }) : tokens = {
           for (final e in tokens.entries) e.key: List.unmodifiable(e.value),
         };
@@ -65,8 +66,16 @@ class GameState {
   final int? lastRoll;
   final int sixesInRow;
 
-  /// Players in the order they finished (1st, 2nd, ...). Complete once over.
+  /// Players in the order they finished (1st, 2nd, ...). Once the game is
+  /// over this is the full final order, players who quit at the bottom.
   final List<PlayerColor> rankings;
+
+  /// Players who quit, in the order they left.
+  final List<PlayerColor> forfeited;
+
+  /// Players still racing: not finished and not quit.
+  List<PlayerColor> get active =>
+      players.where((p) => !rankings.contains(p) && !forfeited.contains(p)).toList();
 
   PlayerColor get currentPlayer => players[currentIndex];
   bool get isOver => phase == TurnPhase.gameOver;
@@ -83,6 +92,7 @@ class GameState {
 
   GameState apply(GameAction action) {
     if (isOver) throw IllegalActionException('Game is over');
+    if (action is ForfeitAction) return _forfeit(action.player);
     if (action.player != currentPlayer) {
       throw IllegalActionException(
           'It is ${currentPlayer.name}\'s turn, not ${action.player.name}\'s');
@@ -90,8 +100,28 @@ class GameState {
     return switch (action) {
       RollAction(:final value) => _roll(value),
       MoveAction(:final tokenIndex) => _move(tokenIndex),
+      ForfeitAction() => throw StateError('handled above'),
     };
   }
+
+  GameState _forfeit(PlayerColor p) {
+    if (!active.contains(p)) {
+      throw IllegalActionException('${p.name} is not playing any more');
+    }
+    final next = {for (final e in tokens.entries) e.key: [...e.value]};
+    next[p] = List.filled(Board.tokensPerPlayer, Board.inBase); // off the board
+    final quit = _copy(tokens: next, forfeited: [...forfeited, p]);
+    final left = quit.active;
+    if (left.length <= 1) return quit._finish(left);
+    return p == currentPlayer ? quit._nextTurn(lastRoll: lastRoll ?? 0) : quit;
+  }
+
+  /// End the game: finishers in order, then whoever is left, then players
+  /// who quit (the first to quit comes last).
+  GameState _finish(List<PlayerColor> stillPlaying) => _copy(
+        phase: TurnPhase.gameOver,
+        rankings: [...rankings, ...stillPlaying, ...forfeited.reversed],
+      );
 
   GameState _roll(int value) {
     if (phase != TurnPhase.roll) throw IllegalActionException('Must move a token first');
@@ -133,24 +163,20 @@ class GameState {
     final ranks = finished ? [...rankings, me] : rankings;
     final moved = _copy(tokens: next, rankings: ranks);
 
-    final remaining = players.where((p) => !ranks.contains(p)).toList();
-    if (remaining.length <= 1) {
-      return moved._copy(
-        phase: TurnPhase.gameOver,
-        rankings: List.unmodifiable([...ranks, ...remaining]),
-      );
-    }
+    final remaining = moved.active;
+    if (remaining.length <= 1) return moved._finish(remaining);
 
     final bonus = !finished && (roll == 6 || captured || reachedHome);
     return bonus ? moved._copy(phase: TurnPhase.roll) : moved._nextTurn(lastRoll: roll);
   }
 
-  /// Hand the dice to the next player clockwise who hasn't finished.
+  /// Hand the dice to the next player clockwise who is still playing.
   GameState _nextTurn({required int lastRoll}) {
+    final stillIn = active;
     var i = currentIndex;
     do {
       i = (i + 1) % players.length;
-    } while (rankings.contains(players[i]));
+    } while (!stillIn.contains(players[i]));
     return GameState(
       players: players,
       tokens: tokens,
@@ -159,6 +185,7 @@ class GameState {
       lastRoll: lastRoll,
       sixesInRow: 0,
       rankings: rankings,
+      forfeited: forfeited,
     );
   }
 
@@ -168,6 +195,7 @@ class GameState {
     int? lastRoll,
     int? sixesInRow,
     List<PlayerColor>? rankings,
+    List<PlayerColor>? forfeited,
   }) =>
       GameState(
         players: players,
@@ -177,5 +205,6 @@ class GameState {
         lastRoll: lastRoll ?? this.lastRoll,
         sixesInRow: sixesInRow ?? this.sixesInRow,
         rankings: List.unmodifiable(rankings ?? this.rankings),
+        forfeited: List.unmodifiable(forfeited ?? this.forfeited),
       );
 }
