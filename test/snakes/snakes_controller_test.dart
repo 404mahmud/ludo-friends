@@ -19,13 +19,13 @@ void main() {
   });
 
   test('your roll moves you, then the computer takes its turn', () async {
-    final rolls = [3, 2];
+    final rolls = [1, 3];
     final g = SnakesController(playerCount: 2, bots: {PlayerColor.yellow}, rollDice: () => rolls.removeAt(0), speed: 0);
     expect(g.me, PlayerColor.red);
     expect(g.canRoll, isTrue);
     await g.roll();
-    expect(g.state.positions[PlayerColor.red], 3);
-    expect(g.state.positions[PlayerColor.yellow], 2);
+    expect(g.state.positions[PlayerColor.red], 1);
+    expect(g.state.positions[PlayerColor.yellow], 0, reason: 'a 3 is not enough to start');
     expect(g.state.current, PlayerColor.red);
   });
 }

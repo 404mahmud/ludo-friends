@@ -85,11 +85,18 @@ abstract class SnakesGameController extends ChangeNotifier {
     await pause(250);
     if (_stale(e)) return;
 
-    if (m.kind == SnakesMoveKind.bounce) {
+    if (m.kind == SnakesMoveKind.needOne) {
+      notice = tr.needOneToStart(nameOf(p));
+      notify();
+      await pause(1200);
+      if (_stale(e)) return;
+      notice = null; // then show whose turn it is
+    } else if (m.kind == SnakesMoveKind.bounce) {
       notice = tr.needExact(SnakesBoard.last - m.from);
       notify();
-      await pause(900);
+      await pause(1200);
       if (_stale(e)) return;
+      notice = null;
     } else {
       for (var sq = m.from + 1; sq <= m.landed; sq++) {
         _anim[p] = (square: sq, via: null, t: 0);
@@ -116,8 +123,6 @@ abstract class SnakesGameController extends ChangeNotifier {
     if (next.isOver) {
       notice = null;
       onSound?.call(GameSound.finish);
-    } else if (next.current == p && m.roll == 6) {
-      notice ??= tr.rollAgain;
     }
     notify();
     if (m.to != m.landed || notice != null) {

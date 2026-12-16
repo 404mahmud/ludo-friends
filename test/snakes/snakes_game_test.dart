@@ -35,21 +35,31 @@ void main() {
     expect(s.current, PlayerColor.red);
   });
 
+  test('you need a 1 to come onto the board', () {
+    var s = SnakesState.newGame(playerCount: 2).roll(5);
+    expect(s.positions[PlayerColor.red], 0);
+    expect(s.lastMove!.kind, SnakesMoveKind.needOne);
+    expect(s.current, PlayerColor.yellow);
+    s = s.roll(1);
+    expect(s.positions[PlayerColor.yellow], 1);
+    expect(s.lastMove!.kind, SnakesMoveKind.move);
+  });
+
   test('a plain move passes the turn', () {
-    final s = SnakesState.newGame(playerCount: 2).roll(3);
+    final s = at({PlayerColor.red: 1, PlayerColor.yellow: 0}).roll(2);
     expect(s.positions[PlayerColor.red], 3);
     expect(s.lastMove!.kind, SnakesMoveKind.move);
     expect(s.current, PlayerColor.yellow);
   });
 
-  test('a six rolls again', () {
-    final s = SnakesState.newGame(playerCount: 2).roll(6);
-    expect(s.positions[PlayerColor.red], 6);
-    expect(s.current, PlayerColor.red);
+  test('a six does not roll again', () {
+    final s = at({PlayerColor.red: 1, PlayerColor.yellow: 0}).roll(6);
+    expect(s.positions[PlayerColor.red], 7);
+    expect(s.current, PlayerColor.yellow);
   });
 
   test('ladders lift you up', () {
-    final s = SnakesState.newGame(playerCount: 2).roll(4);
+    final s = at({PlayerColor.red: 1, PlayerColor.yellow: 0}).roll(3);
     expect(s.positions[PlayerColor.red], 14);
     expect(s.lastMove!.landed, 4);
     expect(s.lastMove!.kind, SnakesMoveKind.climb);
@@ -79,10 +89,15 @@ void main() {
   test('replaying online actions gives the same game', () {
     final s = SnakesState.replay(
       [PlayerColor.green, PlayerColor.red],
-      [const RollAction(PlayerColor.green, 4), const RollAction(PlayerColor.red, 6), const RollAction(PlayerColor.red, 2)],
+      [
+        const RollAction(PlayerColor.green, 1),
+        const RollAction(PlayerColor.red, 6),
+        const RollAction(PlayerColor.green, 3),
+        const RollAction(PlayerColor.red, 1),
+      ],
     );
-    expect(s.positions[PlayerColor.green], 14);
-    expect(s.positions[PlayerColor.red], 8);
+    expect(s.positions[PlayerColor.green], 14); // 1, then 4: up the ladder
+    expect(s.positions[PlayerColor.red], 1);
     expect(s.current, PlayerColor.green);
     expect(() => s.apply(const RollAction(PlayerColor.red, 3)), throwsStateError);
   });
@@ -90,7 +105,7 @@ void main() {
   test('a player who quits is skipped; the last one left wins', () {
     var s = SnakesState.newGame(playerCount: 3).forfeit(PlayerColor.yellow);
     expect(s.current, PlayerColor.red);
-    s = s.roll(2);
+    s = s.roll(1);
     expect(s.current, PlayerColor.blue); // yellow skipped
     s = s.forfeit(PlayerColor.blue);
     expect(s.isOver, isTrue);

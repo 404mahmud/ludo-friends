@@ -50,38 +50,37 @@ void main() {
   });
 
   test('a roll on one phone moves the token on both, then the turn passes', () async {
-    final a = phone(alice, [4]);
+    final a = phone(alice, [1, 3]);
     final b = phone(bob, [2]);
     await settle();
     expect(a.canRoll, isTrue);
     expect(b.canRoll, isFalse);
     await b.roll(); // not bob's turn: ignored
-    await a.roll(); // 4 is a ladder foot: up to 14
+    await a.roll(); // a 1: onto the board
     await settle();
-    expect(server.rooms[code]!.actions, [const RollAction(red, 4)]);
-    expect(a.state.positions[red], 14);
-    expect(b.state.positions[red], 14);
+    expect(server.rooms[code]!.actions, [const RollAction(red, 1)]);
+    expect(b.state.positions[red], 1);
     expect(server.rooms[code]!.turn, yellow);
     expect(b.canRoll, isTrue);
-    await b.roll();
+    await b.roll(); // a 2 is not enough to start
     await settle();
-    expect(a.state.positions[yellow], 2);
+    expect(a.state.positions[yellow], 0);
+    await a.roll(); // 1 + 3 = 4, a ladder foot: up to 14
+    await settle();
+    expect(b.state.positions[red], 14);
     a.dispose();
     b.dispose();
   });
 
-  test('a six rolls again online too', () async {
-    final a = phone(alice, [6, 1]);
+  test('a six passes the turn online too', () async {
+    final a = phone(alice, [6]);
     final b = phone(bob, []);
     await settle();
     await a.roll();
     await settle();
-    expect(server.rooms[code]!.turn, red);
-    expect(a.canRoll, isTrue);
-    await a.roll();
-    await settle();
-    expect(b.state.positions[red], 7);
     expect(server.rooms[code]!.turn, yellow);
+    expect(a.canRoll, isFalse);
+    expect(b.canRoll, isTrue);
     a.dispose();
     b.dispose();
   });
@@ -131,14 +130,14 @@ void main() {
   });
 
   test('rejoining mid-game shows the board as it is, without replaying', () async {
-    final a = phone(alice, [3]);
+    final a = phone(alice, [1]);
     await settle();
     await a.roll();
     await settle();
     a.dispose();
     final again = phone(alice, []);
-    expect(again.state.positions[red], 3);
-    expect(again.diceValue, 3);
+    expect(again.state.positions[red], 1);
+    expect(again.diceValue, 1);
     expect(again.state.current, yellow);
     again.dispose();
   });

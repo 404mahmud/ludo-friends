@@ -141,7 +141,7 @@ abstract class Strings {
   String needExact(int count);
   String climbed(String name);
   String bitten(String name);
-  String get rollAgain;
+  String needOneToStart(String name);
   String square(int number);
   String get start;
 
@@ -404,7 +404,7 @@ class EnStrings extends Strings {
   @override
   String bitten(String name) => 'A snake bit $name!';
   @override
-  String get rollAgain => 'Six! Roll again';
+  String needOneToStart(String name) => '$name needs a 1 to start';
   @override
   String square(int number) => 'Square $number';
   @override
@@ -676,7 +676,7 @@ class BnStrings extends Strings {
   @override
   String bitten(String name) => '$name-কে সাপে কাটল!';
   @override
-  String get rollAgain => 'ছক্কা! আবার চালো';
+  String needOneToStart(String name) => 'শুরু করতে $name-এর ১ লাগবে';
   @override
   String square(int number) => 'ঘর ${n(number)}';
   @override

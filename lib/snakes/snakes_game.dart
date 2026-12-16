@@ -42,16 +42,28 @@ abstract final class SnakesBoard {
 }
 
 /// What one roll did to the player who rolled.
-enum SnakesMoveKind { move, climb, bite, bounce, win }
+enum SnakesMoveKind {
+  move,
+  climb,
+  bite,
+
+  /// Would overshoot 100: no move.
+  bounce,
+
+  /// Still off the board and didn't roll the 1 needed to start.
+  needOne,
+  win,
+}
 
 typedef SnakesMove = ({PlayerColor player, int roll, int from, int landed, int to, SnakesMoveKind kind});
 
 /// The whole game at one moment. Immutable: [roll] returns the next state.
 ///
-/// Rules: everyone starts off the board (0). Roll and move forward; land on
-/// a ladder's foot to climb it, on a snake's head to slide down it. You must
-/// land on 100 exactly (a roll that would overshoot is lost). A 6 rolls
-/// again. The first to reach 100 wins; the rest are ranked by how far
+/// Rules: everyone starts off the board (0) and needs a 1 to come on, to
+/// square 1. Then roll and move forward; land on a ladder's foot to climb
+/// it, on a snake's head to slide down it. You must land on 100 exactly (a
+/// roll that would overshoot is lost). Every roll passes the turn, a 6
+/// included. The first to reach 100 wins; the rest are ranked by how far
 /// they got. Online, a player may quit; if only one is left, they win.
 class SnakesState {
   const SnakesState({
@@ -149,7 +161,9 @@ class SnakesState {
     final landed = from + value;
     SnakesMove move;
     var to = from;
-    if (landed > SnakesBoard.last) {
+    if (from == 0 && value != 1) {
+      move = (player: p, roll: value, from: from, landed: from, to: from, kind: SnakesMoveKind.needOne);
+    } else if (landed > SnakesBoard.last) {
       move = (player: p, roll: value, from: from, landed: from, to: from, kind: SnakesMoveKind.bounce);
     } else {
       to = SnakesBoard.jump(landed) ?? landed;
@@ -163,11 +177,10 @@ class SnakesState {
       move = (player: p, roll: value, from: from, landed: landed, to: to, kind: kind);
     }
     final won = to == SnakesBoard.last;
-    final again = value == 6 && !won;
     return SnakesState(
       players: players,
       positions: {...positions, p: to},
-      turn: won || again ? turn : _nextTurn(turn, forfeited),
+      turn: won ? turn : _nextTurn(turn, forfeited),
       winner: won ? p : null,
       lastMove: move,
       forfeited: forfeited,

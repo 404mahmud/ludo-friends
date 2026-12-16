@@ -198,7 +198,7 @@ class OnlineSnakesController extends SnakesGameController with RoomSocial {
     final last = _room.actions.isEmpty ? null : _room.actions.last;
     final Duration wait;
     if (last != null && last.auto && last.player == state.current) {
-      wait = followUpDelay; // already rolling for them (a six): keep going
+      wait = followUpDelay; // already rolling for them: keep going
     } else {
       // Phones take turns to step in, so they don't all try at once.
       final order = state.active;
