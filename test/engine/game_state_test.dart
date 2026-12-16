@@ -24,7 +24,7 @@ void main() {
     });
 
     test('four players go clockwise', () {
-      expect(GameState.newGame().players, [red, green, yellow, blue]);
+      expect(GameState.newGame().players, [green, red, blue, yellow]);
     });
 
     test('rejects bad player counts', () {
@@ -83,12 +83,13 @@ void main() {
       expect(s.phase, TurnPhase.roll);
     });
 
-    test('no capture on a safe star square', () {
-      // Square 8 is a star; yellow progress 34 = square 8.
+    test('only start squares are safe: other squares allow captures', () {
+      // Red starts at 13: progress 8 = square 21. Yellow starts at 39:
+      // progress 34 = square 21 too.
       var s = position({red: [5, base, base, base], yellow: [34, base, base, base]});
       s = s.apply(const RollAction(red, 3)).apply(const MoveAction(red, 0));
-      expect(s.tokens[yellow]![0], 34);
-      expect(s.currentPlayer, yellow);
+      expect(s.tokens[yellow]![0], base);
+      expect(s.currentPlayer, red, reason: 'a capture earns another roll');
     });
 
     test('no capture on a start square', () {
@@ -104,8 +105,9 @@ void main() {
     });
 
     test('wraps around the track correctly', () {
-      // Blue starts at 39; blue progress 20 = square 7. Red at 5 rolls 2.
-      var s = position({red: [5, base, base, base], blue: [20, base, base, base]});
+      // Blue starts at 26; blue progress 46 = square 20 (past the wrap).
+      // Red starts at 13; red at 5 rolls 2 to reach square 20.
+      var s = position({red: [5, base, base, base], blue: [46, base, base, base]});
       s = s.apply(const RollAction(red, 2)).apply(const MoveAction(red, 0));
       expect(s.tokens[blue]![0], base);
     });
@@ -151,13 +153,13 @@ void main() {
       s = s.apply(const RollAction(red, 1)).apply(const MoveAction(red, 3));
       expect(s.isOver, isFalse);
       expect(s.rankings, [red]);
-      expect(s.currentPlayer, green, reason: 'finishing gives no bonus roll');
+      expect(s.currentPlayer, blue, reason: 'finishing gives no bonus roll');
 
       // Go round once: red must be skipped.
-      s = s.apply(const RollAction(green, 1)).apply(const MoveAction(green, 0));
-      s = s.apply(const RollAction(yellow, 1)).apply(const MoveAction(yellow, 0));
       s = s.apply(const RollAction(blue, 1)).apply(const MoveAction(blue, 0));
-      expect(s.currentPlayer, green);
+      s = s.apply(const RollAction(yellow, 1)).apply(const MoveAction(yellow, 0));
+      s = s.apply(const RollAction(green, 1)).apply(const MoveAction(green, 0));
+      expect(s.currentPlayer, blue);
     });
   });
 

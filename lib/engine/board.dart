@@ -7,8 +7,9 @@
 ///   56          home (finished)
 library;
 
-/// Seat colours in clockwise turn order.
-enum PlayerColor { red, green, yellow, blue }
+/// Seat colours in clockwise turn order, starting from the top-left yard:
+/// green top left, red top right, blue bottom right, yellow bottom left.
+enum PlayerColor { green, red, blue, yellow }
 
 abstract final class Board {
   static const int trackLength = 52;
@@ -17,8 +18,8 @@ abstract final class Board {
   static const int homeProgress = 56;
   static const int tokensPerPlayer = 4;
 
-  /// Start squares (0, 13, 26, 39) and star squares (start + 8).
-  static const Set<int> safeSquares = {0, 8, 13, 21, 26, 34, 39, 47};
+  /// Only the four start squares (marked with a star) are safe.
+  static const Set<int> safeSquares = {0, 13, 26, 39};
 
   static int startSquare(PlayerColor c) => c.index * 13;
 

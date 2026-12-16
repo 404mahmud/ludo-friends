@@ -12,7 +12,8 @@ rules_version = '2';
 //     time, without changing earlier ones,
 //   * other players may stand in for someone who has gone quiet for 25s,
 //   * anyone may quit, but only for themselves,
-//   * players may post an emoji reaction, only under their own id.
+//   * players may post a sticker reaction, only under their own id,
+//   * players may add short chat messages, one at a time, as themselves.
 // Rooms carry an expireAt time; once it has passed, any signed-in player
 // may delete the room (the app tidies up a few each time it goes online).
 service cloud.firestore {
@@ -118,7 +119,24 @@ service cloud.firestore {
           && mine.n is int;
       }
 
-      allow update: if signedIn() && (isJoin() || isStart() || isAction() || isReact());
+      // A chat message: a seated player appends exactly one entry, as
+      // themselves, numbered by its position. Old messages stay as they are.
+      function isChat() {
+        let old = resource.data.get('chat', []);
+        let now = request.resource.data.chat;
+        let m = now[old.size()];
+        return request.auth.uid in resource.data.players
+          && changedKeys().hasOnly(['chat'])
+          && old.size() < 300
+          && now.size() == old.size() + 1
+          && now.hasAll(old)
+          && m.keys().hasOnly(['u', 't', 'n'])
+          && m.u == request.auth.uid
+          && m.t is string && m.t.size() > 0 && m.t.size() <= 120
+          && m.n == old.size();
+      }
+
+      allow update: if signedIn() && (isJoin() || isStart() || isAction() || isReact() || isChat());
       // Any signed-in player may clear away a room once it has expired.
       allow delete: if signedIn()
         && resource.data.get('expireAt', null) is timestamp

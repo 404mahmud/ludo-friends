@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
@@ -6,14 +8,30 @@ import 'board_layout.dart';
 import 'board_painter.dart';
 import 'token_view.dart';
 
-/// The board with all tokens laid on top. Tokens sharing a square shrink and
-/// fan out so each one can still be tapped.
+/// The board with the yard pictures and all tokens laid on top. Tokens
+/// sharing a square shrink and fan out so each one can still be tapped.
+///
+/// [turns] turns the board clockwise in quarter turns (to bring your own
+/// colour to the bottom). Only positions turn: pictures and token faces
+/// stay upright.
 class BoardView extends StatelessWidget {
-  const BoardView({super.key, required this.game});
+  const BoardView({super.key, required this.game, this.turns = 0, this.overlay});
 
   final GameController game;
+  final int turns;
+
+  /// Drawn over the middle of the board (e.g. a sticker someone sent).
+  final Widget? overlay;
 
   static const _fan = [Offset(-0.22, -0.22), Offset(0.22, -0.22), Offset(-0.22, 0.22), Offset(0.22, 0.22)];
+
+  /// Picture shown in each colour's yard.
+  static const yardPictures = {
+    PlayerColor.green: 'assets/yards/green.png',
+    PlayerColor.red: 'assets/yards/red.webp',
+    PlayerColor.blue: 'assets/yards/blue.webp',
+    PlayerColor.yellow: 'assets/yards/yellow.png',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +44,11 @@ class BoardView extends StatelessWidget {
       final placed = [
         for (final c in state.players.where((p) => !state.forfeited.contains(p)))
           for (var i = 0; i < Board.tokensPerPlayer; i++)
-            (color: c, index: i, at: BoardLayout.positionOf(c, game.displayProgress(c, i), i)),
+            (
+              color: c,
+              index: i,
+              at: BoardLayout.rotate(BoardLayout.positionOf(c, game.displayProgress(c, i), i), turns),
+            ),
       ];
       final bySquare = <Offset, List<int>>{};
       for (var k = 0; k < placed.length; k++) {
@@ -37,7 +59,7 @@ class BoardView extends StatelessWidget {
         final t = placed[k];
         final group = bySquare[t.at]!;
         final crowded = group.length > 1;
-        final size = cell * (crowded ? 0.55 : 0.8);
+        final size = cell * (crowded ? 0.62 : 0.92);
         final fan = crowded ? _fan[group.indexOf(k) % 4] : Offset.zero;
         final centre = (t.at + const Offset(0.5, 0.5) + fan) * cell;
         final canTap = t.color == state.currentPlayer && movable.contains(t.index);
@@ -49,11 +71,32 @@ class BoardView extends StatelessWidget {
           top: centre.dy - size / 2,
           width: size,
           height: size,
-          child: TokenView(
-            color: t.color,
-            size: size,
-            highlight: canTap,
-            onTap: () => game.move(t.index),
+          child: _Hop(
+            at: t.at,
+            height: cell * 0.45,
+            child: TokenView(
+              color: t.color,
+              size: size,
+              highlight: canTap,
+              moving: game.isMoving(t.color, t.index),
+              onTap: () => game.move(t.index),
+            ),
+          ),
+        );
+      }
+
+      Widget yardPicture(PlayerColor c) {
+        final yard = BoardLayout.rotateRect(BoardLayout.seat0Yard, c.index + turns);
+        final r = Rect.fromLTWH(yard.left * cell, yard.top * cell, yard.width * cell, yard.height * cell)
+            .deflate(cell * 0.45);
+        return Positioned.fromRect(
+          rect: r,
+          child: Image.asset(
+            yardPictures[c]!,
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.4),
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         );
       }
@@ -73,20 +116,62 @@ class BoardView extends StatelessWidget {
           width: side,
           height: side,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(cell * 0.4),
             boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4)),
+              BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 5)),
             ],
           ),
-          clipBehavior: Clip.antiAlias,
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              const Positioned.fill(child: CustomPaint(painter: BoardPainter())),
+              Positioned.fill(child: CustomPaint(painter: BoardPainter(turns: turns))),
+              for (final c in PlayerColor.values) yardPicture(c),
               for (final k in order) token(k),
+              if (overlay != null) Positioned.fill(child: IgnorePointer(child: Center(child: overlay))),
             ],
           ),
         ),
       );
     });
   }
+}
+
+/// Makes its child jump in an arc each time [at] changes.
+class _Hop extends StatefulWidget {
+  const _Hop({required this.at, required this.height, required this.child});
+
+  final Offset at;
+  final double height;
+  final Widget child;
+
+  @override
+  State<_Hop> createState() => _HopState();
+}
+
+class _HopState extends State<_Hop> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 140));
+
+  @override
+  void didUpdateWidget(_Hop old) {
+    super.didUpdateWidget(old);
+    if (old.at != widget.at) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) {
+          final arc = _c.isAnimating ? sin(pi * _c.value) : 0.0;
+          return Transform.translate(
+            offset: Offset(0, -widget.height * arc),
+            child: Transform.scale(scale: 1 + 0.12 * arc, child: child),
+          );
+        },
+        child: widget.child,
+      );
 }

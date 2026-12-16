@@ -22,10 +22,10 @@ void main() {
   });
 
   test('start squares sit next to each yard', () {
-    expect(BoardLayout.positionOf(PlayerColor.red, 0, 0), const Offset(1, 6));
-    expect(BoardLayout.positionOf(PlayerColor.green, 0, 0), const Offset(8, 1));
-    expect(BoardLayout.positionOf(PlayerColor.yellow, 0, 0), const Offset(13, 8));
-    expect(BoardLayout.positionOf(PlayerColor.blue, 0, 0), const Offset(6, 13));
+    expect(BoardLayout.positionOf(PlayerColor.green, 0, 0), const Offset(1, 6));
+    expect(BoardLayout.positionOf(PlayerColor.red, 0, 0), const Offset(8, 1));
+    expect(BoardLayout.positionOf(PlayerColor.blue, 0, 0), const Offset(13, 8));
+    expect(BoardLayout.positionOf(PlayerColor.yellow, 0, 0), const Offset(6, 13));
   });
 
   test('home columns lead from the last track square towards the centre', () {

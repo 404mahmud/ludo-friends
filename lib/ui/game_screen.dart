@@ -10,6 +10,7 @@ import 'board_view.dart';
 import 'dice_view.dart';
 import 'palette.dart';
 import 'sfx.dart';
+import 'stickers.dart';
 import 'token_view.dart';
 import 'turn_timer_bar.dart';
 
@@ -177,33 +178,52 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _pickReaction() async {
     final g = game;
     if (g is! OnlineGameController) return;
-    final emoji = await showModalBottomSheet<String>(
+    final id = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+          child: GridView.count(
+            crossAxisCount: 3,
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1,
             children: [
-              for (final e in reactionEmoji)
+              for (final s in stickers)
                 InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.pop(context, e),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Text(e, style: const TextStyle(fontSize: 36)),
-                  ),
+                  onTap: () => Navigator.pop(context, s.id),
+                  child: Center(child: FittedBox(child: StickerView(id: s.id, width: 110))),
                 ),
             ],
           ),
         ),
       ),
     );
-    if (emoji != null) await g.react(emoji);
+    if (id != null) await g.react(id);
   }
+
+  Future<void> _openChat() async {
+    final g = game;
+    if (g is! OnlineGameController) return;
+    g
+      ..chatOpen = true
+      ..chatToast = null
+      ..markChatRead();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => _ChatSheet(game: g),
+    );
+    g
+      ..chatOpen = false
+      ..markChatRead();
+  }
+
 
   String _status() {
     final s = game.state;
@@ -217,8 +237,11 @@ class _GameScreenState extends State<GameScreen> {
     return s.phase == TurnPhase.roll ? '$who: tap the dice' : '$who: tap a glowing token';
   }
 
+
   @override
   Widget build(BuildContext context) {
+    final g = game;
+    final online = g is OnlineGameController && g.myColor != null ? g : null;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -228,12 +251,25 @@ class _GameScreenState extends State<GameScreen> {
         appBar: AppBar(
           title: Text(widget.title),
           actions: [
-            if (game is OnlineGameController && (game as OnlineGameController).myColor != null)
+            if (online != null) ...[
               IconButton(
-                tooltip: 'Send a reaction',
+                tooltip: 'Chat',
+                icon: ListenableBuilder(
+                  listenable: online,
+                  builder: (context, _) => Badge(
+                    isLabelVisible: online.unreadChat > 0,
+                    label: Text('${online.unreadChat}'),
+                    child: const Icon(Icons.chat_bubble_outline),
+                  ),
+                ),
+                onPressed: _openChat,
+              ),
+              IconButton(
+                tooltip: 'Send a sticker',
                 icon: const Icon(Icons.add_reaction_outlined),
                 onPressed: _pickReaction,
               ),
+            ],
             ValueListenableBuilder(
               valueListenable: Sfx.on,
               builder: (context, on, _) => IconButton(
@@ -253,16 +289,34 @@ class _GameScreenState extends State<GameScreen> {
                 children: [
                   const Spacer(),
                   Row(children: [_panel(_atCorner(0)), const SizedBox(width: 12), _panel(_atCorner(1), mirror: true)]),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Flexible(
                     flex: 8,
                     child: AspectRatio(
                       aspectRatio: 1,
-                      child: RotatedBox(quarterTurns: _quarterTurns, child: BoardView(game: game)),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned.fill(
+                            child: BoardView(game: game, turns: _quarterTurns, overlay: _popup()),
+                          ),
+                          if (online?.chatToast case final m?)
+                            Positioned(left: 8, right: 8, top: 8, child: _ChatToast(game: online!, message: m, onTap: _openChat)),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(children: [_panel(_atCorner(3)), const SizedBox(width: 12), _panel(_atCorner(2), mirror: true)]),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _panel(_atCorner(3)),
+                      const SizedBox(width: 10),
+                      _dice(),
+                      const SizedBox(width: 10),
+                      _panel(_atCorner(2), mirror: true),
+                    ],
+                  ),
                   const Spacer(),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
@@ -283,8 +337,50 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// The sticker someone just sent, popping out of the middle of the board.
+  Widget? _popup() {
+    final g = game;
+    if (g is! OnlineGameController) return null;
+    final p = g.popup;
+    if (p == null) return null;
+    return StickerPopup(
+      key: ValueKey(p.key),
+      id: p.reaction.emoji,
+      label: g.shortNameOf(p.from),
+      duration: OnlineGameController.bubbleTime,
+    );
+  }
+
+  /// The one shared dice, at the bottom centre, in the colour of whoever
+  /// is rolling.
+  Widget _dice() {
+    final s = game.state;
+    final owner = game.diceOwner;
+    final live = !s.isOver;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: live ? owner.light : Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: live ? owner.color : Colors.transparent, width: 3),
+        boxShadow: [
+          if (game.canRoll) BoxShadow(color: owner.color.withValues(alpha: 0.6), blurRadius: 14, spreadRadius: 1),
+        ],
+      ),
+      child: DiceView(
+        value: game.diceValue,
+        size: 60,
+        rolling: game.rolling,
+        canRoll: game.canRoll,
+        accent: owner.dark,
+        onTap: _roll,
+      ),
+    );
+  }
+
   /// Clockwise quarter turns that bring your own yard to the bottom left.
-  /// Unturned, the yards run red, green, yellow, blue clockwise from the
+  /// Unturned, the yards run green, red, blue, yellow clockwise from the
   /// top left.
   int get _quarterTurns {
     final me = game.me;
@@ -294,10 +390,10 @@ class _GameScreenState extends State<GameScreen> {
   /// The colour whose yard is in [corner] (0 top left, then clockwise).
   PlayerColor _atCorner(int corner) => PlayerColor.values[(corner - _quarterTurns) % 4];
 
-  /// A corner panel for [color]. Shows the dice when it's that player's turn.
+  /// A panel naming the player whose yard is in that corner.
   Widget _panel(PlayerColor color, {bool mirror = false}) {
     final s = game.state;
-    if (!s.players.contains(color)) return const Expanded(child: SizedBox(height: 64));
+    if (!s.players.contains(color)) return const Expanded(child: SizedBox(height: 56));
 
     final g = game;
     final online = g is OnlineGameController ? g : null;
@@ -316,9 +412,9 @@ class _GameScreenState extends State<GameScreen> {
     final children = [
       Opacity(
         opacity: left ? 0.35 : 1,
-        child: SizedBox(width: 28, height: 28, child: TokenView(color: color, size: 28)),
+        child: SizedBox(width: 30, height: 30, child: TokenView(color: color, size: 30)),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: 6),
       Expanded(
         child: Column(
           crossAxisAlignment: align,
@@ -326,7 +422,7 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             Text(
               name,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
               overflow: TextOverflow.ellipsis,
             ),
             if (tag != null)
@@ -345,41 +441,9 @@ class _GameScreenState extends State<GameScreen> {
           ],
         ),
       ),
-      const SizedBox(width: 8),
-      if (active)
-        DiceView(
-          value: game.diceValue,
-          size: 48,
-          rolling: game.rolling,
-          canRoll: game.canRoll,
-          accent: color.dark,
-          onTap: _roll,
-        )
-      else
-        const SizedBox(width: 48, height: 48),
     ];
 
-    final bubble = online?.bubbles[color];
     return Expanded(
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          _panelBox(color, active, mirror ? children.reversed.toList() : children),
-          if (bubble != null)
-            Positioned(
-              top: -18,
-              left: mirror ? null : 40,
-              right: mirror ? 40 : null,
-              child: _ReactionBubble(key: ValueKey('${color.name}-${bubble.n}'), emoji: bubble.emoji),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _panelBox(PlayerColor color, bool active, List<Widget> children) {
-    return SizedBox(
-      width: double.infinity,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.all(8),
@@ -388,42 +452,196 @@ class _GameScreenState extends State<GameScreen> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: active ? color.color : Colors.transparent, width: 3),
         ),
-        child: Row(children: children),
+        child: Row(children: mirror ? children.reversed.toList() : children),
       ),
     );
   }
 }
 
-/// An emoji that pops up over a player's panel, then fades away.
-class _ReactionBubble extends StatelessWidget {
-  const _ReactionBubble({super.key, required this.emoji});
+/// A new chat message, shown briefly over the top of the board.
+class _ChatToast extends StatelessWidget {
+  const _ChatToast({required this.game, required this.message, required this.onTap});
 
-  final String emoji;
+  final OnlineGameController game;
+  final ChatMessage message;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = game.senderColor(message);
     return TweenAnimationBuilder<double>(
+      key: ValueKey(message.n),
       tween: Tween(begin: 0, end: 1),
-      duration: OnlineGameController.bubbleTime,
-      builder: (context, t, child) {
-        final scale = t < 0.12 ? Curves.easeOutBack.transform(t / 0.12) : 1.0;
-        final opacity = t > 0.8 ? (1 - t) / 0.2 : 1.0;
-        return Opacity(
-          opacity: opacity.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, -12 * t),
-            child: Transform.scale(scale: scale, child: child),
+      duration: const Duration(milliseconds: 250),
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, -12 * (1 - t)), child: child),
+      ),
+      child: Material(
+        color: Colors.white,
+        elevation: 6,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Icon(Icons.chat_bubble, size: 18, color: color?.color ?? Colors.grey),
+                const SizedBox(width: 8),
+                Text('${game.senderName(message)}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Expanded(child: Text(message.text, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
           ),
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x33000000), offset: Offset(0, 2))],
         ),
-        child: Text(emoji, style: const TextStyle(fontSize: 30)),
+      ),
+    );
+  }
+}
+
+/// Quick phrases for the chat, one tap to send.
+const quickChat = [
+  'তাড়াতাড়ি খেলো!',
+  'ভালো চাল!',
+  'হাহাহা 😂',
+  'এক মিনিট',
+  'আবার খেলবা?',
+  'Good game!',
+];
+
+/// The chat: messages, quick phrases and a text box.
+class _ChatSheet extends StatefulWidget {
+  const _ChatSheet({required this.game});
+
+  final OnlineGameController game;
+
+  @override
+  State<_ChatSheet> createState() => _ChatSheetState();
+}
+
+class _ChatSheetState extends State<_ChatSheet> {
+  final _text = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(String text) async {
+    if (text.trim().isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final ok = await widget.game.sendChat(text);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (ok) {
+      _text.clear();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't send. Try again.")));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.game;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.6,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListenableBuilder(
+                listenable: g,
+                builder: (context, _) {
+                  final chat = g.chat;
+                  if (chat.isEmpty) {
+                    return const Center(child: Text('No messages yet. Say hi!'));
+                  }
+                  return ListView.builder(
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    itemCount: chat.length,
+                    itemBuilder: (context, i) {
+                      final m = chat[chat.length - 1 - i];
+                      final mine = m.uid == g.backend.uid;
+                      final color = g.senderColor(m);
+                      return Align(
+                        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 3),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
+                          decoration: BoxDecoration(
+                            color: color?.light ?? Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: color?.color ?? Colors.grey, width: 1.5),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                g.senderName(m),
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color?.dark),
+                              ),
+                              Text(m.text, style: const TextStyle(fontSize: 15)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                children: [
+                  for (final q in quickChat)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ActionChip(label: Text(q), onPressed: _sending ? null : () => _send(q)),
+                    ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        maxLength: ChatMessage.maxLength,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: _send,
+                        decoration: const InputDecoration(
+                          hintText: 'Message',
+                          counterText: '',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    IconButton.filled(
+                      tooltip: 'Send',
+                      onPressed: _sending ? null : () => _send(_text.text),
+                      icon: const Icon(Icons.send),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

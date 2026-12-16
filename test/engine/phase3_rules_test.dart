@@ -22,16 +22,17 @@ void main() {
     });
 
     test('works out of turn, and turns skip the player who left', () {
-      var s = GameState.newGame(playerCount: 4).apply(const ForfeitAction(green));
+      var s = GameState.newGame(playerCount: 4).apply(const ForfeitAction(blue));
       expect(s.isOver, isFalse);
-      expect(s.currentPlayer, red);
-      s = s.apply(const RollAction(red, 3)); // no moves: turn passes
-      expect(s.currentPlayer, yellow, reason: 'green is skipped');
+      expect(s.currentPlayer, green);
+      s = s.apply(const RollAction(green, 3)); // no moves: turn passes
+      s = s.apply(const RollAction(red, 3));
+      expect(s.currentPlayer, yellow, reason: 'blue is skipped');
     });
 
     test('quitting on your own turn passes the dice on', () {
-      final s = GameState.newGame(playerCount: 4).apply(const ForfeitAction(red));
-      expect(s.currentPlayer, green);
+      final s = GameState.newGame(playerCount: 4).apply(const ForfeitAction(green));
+      expect(s.currentPlayer, red);
       expect(s.phase, TurnPhase.roll);
     });
 

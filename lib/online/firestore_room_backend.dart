@@ -25,6 +25,13 @@ class FirestoreRoomBackend implements RoomBackend {
   Future<void> react(String code, String emoji, int n) =>
       _ref(code).update({'reactions.$uid': {'e': emoji, 'n': n}});
 
+  @override
+  Future<void> sendChat(String code, String text, int n) => _ref(code).update({
+        'chat': FieldValue.arrayUnion([
+          {'u': uid, 't': text, 'n': n},
+        ]),
+      });
+
   bool _tidied = false;
 
   @override

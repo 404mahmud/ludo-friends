@@ -12,12 +12,25 @@ class RoomPlayer {
   final PlayerColor color;
 }
 
-/// An emoji someone sent. [n] counts their reactions, so sending the same
+/// A sticker (or emoji) someone sent. [n] counts their reactions, so sending the same
 /// emoji twice still shows twice.
 typedef Reaction = ({String emoji, int n});
 
-/// Emoji players can send during a game.
-const reactionEmoji = ['👍', '😂', '😮', '😡', '😭', '🎉', '🙏', '🔥'];
+/// A short chat message. [n] is its position in the room's chat, which
+/// keeps entries unique and in order.
+class ChatMessage {
+  const ChatMessage({required this.uid, required this.text, required this.n});
+
+  final String uid;
+  final String text;
+  final int n;
+
+  /// Longest message allowed (the security rules check this too).
+  static const maxLength = 120;
+
+  /// Most messages a room keeps.
+  static const maxPerRoom = 300;
+}
 
 class RoomException implements Exception {
   RoomException(this.message);
@@ -41,6 +54,7 @@ class Room {
     this.actions = const [],
     this.turn,
     this.reactions = const {},
+    this.chat = const [],
   });
 
   final String code;
@@ -58,8 +72,11 @@ class Room {
   /// Whose turn it is (lets security rules check who may write next).
   final PlayerColor? turn;
 
-  /// Each player's latest emoji reaction, by uid.
+  /// Each player's latest sticker reaction, by uid.
   final Map<String, Reaction> reactions;
+
+  /// Chat messages, oldest first.
+  final List<ChatMessage> chat;
 
   /// Characters for room codes: no 0/O or 1/I/L to avoid mix-ups.
   static const codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -134,6 +151,11 @@ class Room {
         for (final e in (m['reactions'] as Map<String, dynamic>? ?? {}).entries)
           if (e.value case {'e': final String emoji, 'n': final int n}) e.key: (emoji: emoji, n: n),
       },
+      chat: [
+        for (final m in (m['chat'] as List<dynamic>? ?? []))
+          if (m case {'u': final String uid, 't': final String text, 'n': final int n})
+            ChatMessage(uid: uid, text: text, n: n),
+      ]..sort((a, b) => a.n.compareTo(b.n)),
     );
   }
 
@@ -161,8 +183,12 @@ abstract interface class RoomBackend {
 
   Stream<Room> watch(String code);
 
-  /// Show [emoji] to everyone in the room. [n] is this player's reaction count.
+  /// Show [emoji] (a sticker id) to everyone in the room. [n] is this
+  /// player's reaction count.
   Future<void> react(String code, String emoji, int n);
+
+  /// Add chat message number [n] (the chat's current length).
+  Future<void> sendChat(String code, String text, int n);
 
   /// Append the action numbered [index] and record whose turn is next.
   Future<void> submit(

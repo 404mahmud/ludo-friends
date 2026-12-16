@@ -45,9 +45,9 @@ void main() {
       final code = await alice.createRoom(maxPlayers: 4, name: 'Alice');
       await bob.joinRoom(code, name: 'Bob');
       final room = await cara.joinRoom(code, name: 'Cara');
-      expect(room.seated.map((p) => p.color), [red, PlayerColor.green, yellow]);
+      expect(room.seated.map((p) => p.color), [PlayerColor.green, red, PlayerColor.blue]);
       await alice.startGame(code);
-      expect(server.rooms[code]!.colors, [red, PlayerColor.green, yellow]);
+      expect(server.rooms[code]!.colors, [PlayerColor.green, red, PlayerColor.blue]);
     });
 
     test('only the host can start, and nobody can join after', () async {
@@ -282,6 +282,81 @@ void main() {
       expect(a.bubbles, isEmpty);
       a.dispose();
       b.dispose();
+    });
+
+    test('a sticker pops out of the middle of the board on every phone', () async {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      await settle();
+      await b.react('obostha');
+      await settle();
+      expect(a.popup?.from, yellow);
+      expect(a.popup?.reaction.emoji, 'obostha');
+      expect(b.popup?.reaction.emoji, 'obostha');
+      final first = a.popup!.key;
+      await Future<void>.delayed(const Duration(milliseconds: 850));
+      await b.react('khaisi');
+      await settle();
+      expect(a.popup?.reaction.emoji, 'khaisi');
+      expect(a.popup!.key, isNot(first), reason: 'a new sticker restarts the animation');
+      await Future<void>.delayed(OnlineGameController.bubbleTime + const Duration(milliseconds: 50));
+      expect(a.popup, isNull);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('chat messages reach the other phone, in order, and count as unread', () async {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      await settle();
+      expect(await b.sendChat('  হাহাহা  '), isTrue);
+      await settle();
+      expect(await b.sendChat('again?'), isTrue);
+      await settle();
+      expect(a.chat.map((m) => m.text), ['হাহাহা', 'again?']);
+      expect(a.chat.map((m) => m.n), [0, 1]);
+      expect(a.unreadChat, 2);
+      expect(a.chatToast?.text, 'again?');
+      expect(a.senderName(a.chat.first), 'Bob');
+      expect(b.senderName(b.chat.first), 'You');
+      expect(b.unreadChat, 0, reason: 'your own messages are never unread');
+      a.markChatRead();
+      expect(a.unreadChat, 0);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('empty chat messages are not sent; long ones are trimmed', () async {
+      final a = phone(alice, []);
+      await settle();
+      expect(await a.sendChat('   '), isFalse);
+      expect(await a.sendChat('x' * 500), isTrue);
+      await settle();
+      expect(server.rooms[code]!.chat.single.text.length, ChatMessage.maxLength);
+      a.dispose();
+    });
+
+    test('a chat clash is retried with the next number', () async {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      await settle();
+      // Bob's message lands on the server before Alice's phone has heard of it.
+      await bob.sendChat(code, 'first', 0);
+      expect(await a.sendChat('second'), isTrue);
+      await settle();
+      expect(server.rooms[code]!.chat.map((m) => m.text), ['first', 'second']);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('old chat is not shown as new on joining', () async {
+      await bob.sendChat(code, 'hello', 0);
+      final a = phone(alice, []);
+      await settle();
+      expect(a.chat, hasLength(1));
+      expect(a.unreadChat, 0);
+      expect(a.chatToast, isNull);
+      a.dispose();
     });
 
     test('old reactions are not replayed on joining', () async {

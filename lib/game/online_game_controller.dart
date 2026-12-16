@@ -30,6 +30,8 @@ class OnlineGameController extends GameController {
     if (state.phase == TurnPhase.move) diceValue = state.lastRoll;
     room.reactions.forEach((uid, r) => _seenReactions[uid] = r.n); // don't replay old ones
     _myReactions = room.reactions[backend.uid]?.n ?? 0;
+    _chatKnown = room.chat.length;
+    _chatRead = room.chat.length;
     _sub = backend.watch(room.code).listen(_onRoom, onError: _onError);
     _scheduleStandIn();
   }
@@ -69,6 +71,82 @@ class OnlineGameController extends GameController {
 
   /// How long a reaction stays on screen.
   static const bubbleTime = Duration(milliseconds: 2500);
+
+  /// The sticker popping out of the middle of the board, if any. [key]
+  /// changes with every new sticker so the animation restarts.
+  ({PlayerColor from, Reaction reaction, int key})? popup;
+  int _popupKey = 0;
+  Timer? _popupTimer;
+
+  // ---- Chat ----
+
+  int _chatKnown = 0;
+  int _chatRead = 0;
+  Timer? _toastTimer;
+
+  /// True while the chat sheet is open: new messages count as read.
+  bool chatOpen = false;
+
+  /// The newest message from someone else, shown briefly over the board.
+  ChatMessage? chatToast;
+
+  List<ChatMessage> get chat => _room.chat;
+
+  /// Messages from others that arrived since the chat was last open.
+  int get unreadChat =>
+      [for (var i = _chatRead; i < chat.length; i++) chat[i]].where((m) => m.uid != backend.uid).length;
+
+  void markChatRead() {
+    _chatRead = chat.length;
+    notify();
+  }
+
+  /// Display name for the sender of a chat message.
+  String senderName(ChatMessage m) {
+    final c = _room.colorOf(m.uid);
+    if (m.uid == backend.uid) return 'You';
+    return c == null ? 'Player' : shortNameOf(c);
+  }
+
+  PlayerColor? senderColor(ChatMessage m) => _room.colorOf(m.uid);
+
+  /// Send a chat message. Returns false if it couldn't be sent.
+  Future<bool> sendChat(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty || myColor == null) return false;
+    final message = clean.length > ChatMessage.maxLength ? clean.substring(0, ChatMessage.maxLength) : clean;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        // Numbered by position; if someone else wrote at the same moment the
+        // server turns ours down and we try again with the next number.
+        await backend.sendChat(_room.code, message, _room.chat.length);
+        return true;
+      } catch (_) {
+        await Future<void>.delayed(Duration(milliseconds: 250 * (attempt + 1)));
+        if (disposed) return false;
+      }
+    }
+    return false;
+  }
+
+  void _checkChat(Room room) {
+    if (room.chat.length <= _chatKnown) return;
+    final fresh = room.chat.sublist(_chatKnown);
+    _chatKnown = room.chat.length;
+    if (chatOpen) {
+      _chatRead = room.chat.length;
+      return;
+    }
+    final others = fresh.where((m) => m.uid != backend.uid);
+    if (others.isEmpty) return;
+    chatToast = others.last;
+    onSound?.call(GameSound.reaction);
+    _toastTimer?.cancel();
+    _toastTimer = Timer(const Duration(seconds: 4), () {
+      chatToast = null;
+      notify();
+    });
+  }
 
   /// Set when sending an action fails.
   String? error;
@@ -149,6 +227,12 @@ class OnlineGameController extends GameController {
 
   void _showBubble(PlayerColor c, Reaction r) {
     bubbles[c] = r;
+    popup = (from: c, reaction: r, key: ++_popupKey);
+    _popupTimer?.cancel();
+    _popupTimer = Timer(bubbleTime, () {
+      popup = null;
+      notify();
+    });
     onSound?.call(GameSound.reaction);
     _bubbleTimers[c]?.cancel();
     _bubbleTimers[c] = Timer(bubbleTime, () {
@@ -193,6 +277,7 @@ class OnlineGameController extends GameController {
   void _onRoom(Room room) {
     _room = room;
     _checkReactions(room);
+    _checkChat(room);
     if (room.actions.length != _seenActions) {
       _seenActions = room.actions.length;
       turnStartedAt = DateTime.now();
@@ -290,6 +375,8 @@ class OnlineGameController extends GameController {
   @override
   void dispose() {
     _standIn?.cancel();
+    _popupTimer?.cancel();
+    _toastTimer?.cancel();
     for (final t in _bubbleTimers.values) {
       t.cancel();
     }

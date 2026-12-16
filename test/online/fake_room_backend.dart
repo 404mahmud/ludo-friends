@@ -32,6 +32,7 @@ class FakeServer {
     PlayerColor? turn,
     bool clearTurn = false,
     Map<String, Reaction>? reactions,
+    List<ChatMessage>? chat,
   }) =>
       Room(
         code: r.code,
@@ -43,6 +44,7 @@ class FakeServer {
         actions: actions ?? r.actions,
         turn: clearTurn ? null : (turn ?? r.turn),
         reactions: reactions ?? r.reactions,
+        chat: chat ?? r.chat,
       );
 }
 
@@ -56,6 +58,16 @@ class _FakeBackend implements RoomBackend {
 
   @override
   Future<void> signIn() async {}
+
+  @override
+  Future<void> sendChat(String code, String text, int n) async {
+    final room = server._get(code);
+    // Mirrors the security rules.
+    if (!room.players.containsKey(uid)) throw StateError('not in this room');
+    if (n != room.chat.length) throw StateError('stale chat index');
+    if (text.isEmpty || text.length > ChatMessage.maxLength) throw StateError('bad message');
+    server._put(server._copy(room, chat: [...room.chat, ChatMessage(uid: uid, text: text, n: n)]));
+  }
 
   @override
   Future<void> react(String code, String emoji, int n) async {
