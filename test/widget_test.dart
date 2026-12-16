@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ludo_friends/app_settings.dart';
 import 'package:ludo_friends/main.dart';
+import 'package:ludo_friends/online/room.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ludo_friends/ui/board_view.dart';
 import 'package:ludo_friends/ui/dice_view.dart';
@@ -82,6 +84,8 @@ void main() {
     expect(find.byType(OnlineMenuScreen), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Your name'), 'Alice');
+    await tester.ensureVisible(find.text('Create game & get a code'));
+    await pumpFor(tester, const Duration(milliseconds: 500));
     await tester.tap(find.text('Create game & get a code'));
     await pumpFor(tester, const Duration(seconds: 1));
 
@@ -100,5 +104,50 @@ void main() {
 
     expect(find.byType(BoardView), findsOneWidget);
     expect(find.text('Your turn: tap the dice'), findsOneWidget);
+  });
+
+  testWidgets('Snake Ludo online creates a 4-player Snake Ludo room', (tester) async {
+    SharedPreferences.setMockInitialValues({'playerName': 'Alice'});
+    final server = FakeServer();
+    await tester.pumpWidget(LudoApp(onlineBackend: server.phone('alice')));
+
+    await tapOnHome(tester, 'Create or join with a code', game: 'Snake Ludo');
+    await pumpFor(tester, const Duration(seconds: 2));
+    expect(find.text('Snake Ludo'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Up to 4 players'));
+    await tester.pump();
+    await tester.tap(find.text('Up to 4 players'));
+    await tester.ensureVisible(find.text('Create game & get a code'));
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    await tester.tap(find.text('Create game & get a code'));
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    final room = server.rooms.values.single;
+    expect(room.game, GameKind.snakes);
+    expect(room.maxPlayers, 4);
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    expect(find.text('Snake Ludo'), findsOneWidget);
+  });
+
+  testWidgets('settings: tap a row to switch music off, tap a tile to change language', (tester) async {
+    addTearDown(() {
+      AppSettings.music.value = true;
+      AppSettings.language.value = AppLanguage.system;
+    });
+    await tester.pumpWidget(const LudoApp());
+    await pumpFor(tester, const Duration(milliseconds: 1500));
+    await tester.tap(find.byTooltip('Settings'));
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.text('Settings'), findsWidgets);
+    await tester.tap(find.text('Background music'));
+    await tester.pump();
+    expect(AppSettings.music.value, isFalse);
+
+    await tester.tap(find.text('বাংলা'));
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    expect(AppSettings.language.value, AppLanguage.bn);
+    expect(find.text('ব্যাকগ্রাউন্ড মিউজিক'), findsOneWidget);
   });
 }
