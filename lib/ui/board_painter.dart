@@ -62,8 +62,9 @@ class BoardPainter extends CustomPainter {
         ..translate(centre.dx, centre.dy)
         ..rotate((color.index + turns) * pi / 2)
         ..translate(-centre.dx, -centre.dy);
-      final s = BoardLayout.seat0Start;
-      _star(canvas, cell(s.dx, s.dy).center, c * 0.42);
+      for (final s in [BoardLayout.seat0Start, BoardLayout.seat0Star]) {
+        _star(canvas, cell(s.dx, s.dy).center, c * 0.42);
+      }
       _entryArrow(canvas, c);
       canvas.restore();
     }

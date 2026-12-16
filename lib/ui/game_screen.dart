@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
@@ -13,6 +12,10 @@ import 'sfx.dart';
 import 'stickers.dart';
 import 'token_view.dart';
 import 'turn_timer_bar.dart';
+import 'winner_screen.dart';
+import '../app_settings.dart';
+import '../l10n/strings.dart';
+import 'settings_sheet.dart';
 
 /// The board, a corner panel per player, and a status line. Works for both
 /// pass-and-play and online games; the controller decides who may act.
@@ -21,13 +24,13 @@ class GameScreen extends StatefulWidget {
     super.key,
     required this.title,
     required this.create,
-    this.leaveMessage = 'This game will be lost.',
+    this.leaveMessage,
     this.rematch,
   });
 
   /// Pass-and-play on this phone.
   factory GameScreen.local(int playerCount) => GameScreen(
-        title: '$playerCount-player game',
+        title: tr.localTitle(playerCount),
         create: () => LocalGameController(playerCount: playerCount),
         rematch: () => GameScreen.local(playerCount),
       );
@@ -37,7 +40,7 @@ class GameScreen extends StatefulWidget {
     final players = opponents + 1;
     final colors = GameState.newGame(playerCount: players).players;
     return GameScreen(
-      title: opponents == 1 ? 'You vs computer' : 'You vs $opponents computers',
+      title: tr.vsComputerTitle(opponents),
       create: () => LocalGameController(
         playerCount: players,
         bots: colors.where((c) => c != PlayerColor.red).toSet(),
@@ -48,7 +51,7 @@ class GameScreen extends StatefulWidget {
 
   final String title;
   final GameController Function() create;
-  final String leaveMessage;
+  final String? leaveMessage;
 
   /// Builds a fresh screen for "Play again", or null to offer only "Home".
   final GameScreen Function()? rematch;
@@ -64,7 +67,20 @@ class _GameScreenState extends State<GameScreen> {
 
   void _onSound(GameSound s) {
     Sfx.game(s);
-    if (s == GameSound.capture) HapticFeedback.mediumImpact();
+    switch (s) {
+      case GameSound.roll:
+        Haptics.light();
+      case GameSound.step:
+        Haptics.tap();
+      case GameSound.capture:
+        Haptics.heavy();
+      case GameSound.home:
+        Haptics.medium();
+      case GameSound.finish:
+        Haptics.celebrate();
+      case GameSound.reaction:
+        Haptics.light();
+    }
   }
   bool _resultsShown = false;
 
@@ -86,7 +102,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Future<void> _roll() async {
-    HapticFeedback.lightImpact();
+    Haptics.tap();
     await game.roll();
   }
 
@@ -100,16 +116,12 @@ class _GameScreenState extends State<GameScreen> {
       final choice = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Leave game?'),
-          content: Text(
-            'Leave for now: the others keep playing and your turns are played '
-            'for you until you come back. ${widget.leaveMessage}\n\n'
-            'Quit: you are out of this game for good.',
-          ),
+          title: Text(tr.leaveGame),
+          content: Text(tr.leaveOnlineBody(widget.leaveMessage ?? tr.gameWillBeLost)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, 'stay'), child: const Text('Stay')),
-            TextButton(onPressed: () => Navigator.pop(context, 'quit'), child: const Text('Quit game')),
-            FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: const Text('Leave for now')),
+            TextButton(onPressed: () => Navigator.pop(context, 'stay'), child: Text(tr.stay)),
+            TextButton(onPressed: () => Navigator.pop(context, 'quit'), child: Text(tr.quitGame)),
+            FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: Text(tr.leaveForNow)),
           ],
         ),
       );
@@ -120,59 +132,26 @@ class _GameScreenState extends State<GameScreen> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Leave game?'),
-        content: Text(widget.leaveMessage),
+        title: Text(tr.leaveGame),
+        content: Text(widget.leaveMessage ?? tr.gameWillBeLost),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr.stay)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr.leave)),
         ],
       ),
     );
     if (leave == true && mounted) Navigator.pop(context);
   }
 
-  void _showResults() {
-    final ranks = game.state.rankings;
+  Future<void> _showResults() async {
     final rematch = widget.rematch;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(game.winnerTitle(), textAlign: TextAlign.center),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < ranks.length; i++)
-              ListTile(
-                dense: true,
-                leading: SizedBox(width: 28, height: 28, child: TokenView(color: ranks[i], size: 28)),
-                title: Text(game.nameOf(ranks[i]), style: const TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(
-                  game.state.forfeited.contains(ranks[i]) ? 'Left' : ordinals[i],
-                  style: Theme.of(dialogContext).textTheme.titleMedium,
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              Navigator.pop(context);
-            },
-            child: const Text('Home'),
-          ),
-          if (rematch != null)
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => rematch()));
-              },
-              child: const Text('Play again'),
-            ),
-        ],
-      ),
-    );
+    final choice = await showWinnerScreen(context, game, canRematch: rematch != null);
+    if (!mounted) return;
+    if (choice == 'again' && rematch != null) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => rematch()));
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   Future<void> _pickReaction() async {
@@ -231,10 +210,10 @@ class _GameScreenState extends State<GameScreen> {
     if (s.isOver) return g.winnerTitle();
     if (g is OnlineGameController && g.error != null) return g.error!;
     if (g.notice != null) return g.notice!;
-    if (g.rolling) return '${g.nameOf(g.diceOwner)} is rolling...';
-    if (!g.isMyTurn) return 'Waiting for ${g.nameOf(s.currentPlayer)}...';
-    final who = g.me != null ? 'Your turn' : '${g.nameOf(s.currentPlayer)}\'s turn';
-    return s.phase == TurnPhase.roll ? '$who: tap the dice' : '$who: tap a glowing token';
+    if (g.rolling) return tr.rolling(g.nameOf(g.diceOwner));
+    if (!g.isMyTurn) return tr.waitingFor(g.nameOf(s.currentPlayer));
+    final who = g.me != null ? tr.yourTurn : tr.turnOf(g.nameOf(s.currentPlayer));
+    return '$who: ${s.phase == TurnPhase.roll ? tr.tapDice : tr.tapToken}';
   }
 
 
@@ -253,7 +232,7 @@ class _GameScreenState extends State<GameScreen> {
           actions: [
             if (online != null) ...[
               IconButton(
-                tooltip: 'Chat',
+                tooltip: tr.chat,
                 icon: ListenableBuilder(
                   listenable: online,
                   builder: (context, _) => Badge(
@@ -265,18 +244,15 @@ class _GameScreenState extends State<GameScreen> {
                 onPressed: _openChat,
               ),
               IconButton(
-                tooltip: 'Send a sticker',
+                tooltip: tr.sendSticker,
                 icon: const Icon(Icons.add_reaction_outlined),
                 onPressed: _pickReaction,
               ),
             ],
-            ValueListenableBuilder(
-              valueListenable: Sfx.on,
-              builder: (context, on, _) => IconButton(
-                tooltip: on ? 'Sound off' : 'Sound on',
-                icon: Icon(on ? Icons.volume_up : Icons.volume_off),
-                onPressed: () => Sfx.on.value = !on,
-              ),
+            IconButton(
+              tooltip: tr.settings,
+              icon: const Icon(Icons.tune),
+              onPressed: () => showSettingsSheet(context),
             ),
           ],
         ),
@@ -284,11 +260,11 @@ class _GameScreenState extends State<GameScreen> {
           child: ListenableBuilder(
             listenable: game,
             builder: (context, _) => Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 children: [
                   const Spacer(),
-                  Row(children: [_panel(_atCorner(0)), const SizedBox(width: 12), _panel(_atCorner(1), mirror: true)]),
+                  _rowPadding(Row(children: [_panel(_atCorner(0)), const SizedBox(width: 12), _panel(_atCorner(1), mirror: true)])),
                   const SizedBox(height: 10),
                   Flexible(
                     flex: 8,
@@ -307,7 +283,7 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
+                  _rowPadding(Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       _panel(_atCorner(3)),
@@ -316,7 +292,7 @@ class _GameScreenState extends State<GameScreen> {
                       const SizedBox(width: 10),
                       _panel(_atCorner(2), mirror: true),
                     ],
-                  ),
+                  )),
                   const Spacer(),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
@@ -336,6 +312,13 @@ class _GameScreenState extends State<GameScreen> {
       ),
     );
   }
+
+  Widget _rowPadding(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: child);
+
+  /// A player's colour as a panel background, toned down in dark mode.
+  Color _tint(PlayerColor c) => Theme.of(context).brightness == Brightness.dark
+      ? Color.lerp(c.dark, Colors.black, 0.35)!
+      : c.light;
 
   /// The sticker someone just sent, popping out of the middle of the board.
   Widget? _popup() {
@@ -361,7 +344,7 @@ class _GameScreenState extends State<GameScreen> {
       duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: live ? owner.light : Theme.of(context).colorScheme.surfaceContainerHighest,
+        color: live ? _tint(owner) : Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: live ? owner.color : Colors.transparent, width: 3),
         boxShadow: [
@@ -402,9 +385,9 @@ class _GameScreenState extends State<GameScreen> {
     final left = s.forfeited.contains(color);
     final name = game.shortNameOf(color);
     final tag = left
-        ? 'Left'
+        ? tr.left
         : rank >= 0
-            ? ordinals[rank]
+            ? tr.ordinal(rank)
             : game.tagOf(color);
     final showTimer = online != null && !s.isOver && s.currentPlayer == color;
     final align = mirror ? CrossAxisAlignment.end : CrossAxisAlignment.start;
@@ -431,7 +414,11 @@ class _GameScreenState extends State<GameScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: tag == 'Away' || tag == 'Left' ? Colors.red.shade700 : color.dark,
+                  color: tag == tr.away || tag == tr.left
+                      ? Colors.red.shade400
+                      : Theme.of(context).brightness == Brightness.dark
+                          ? color.light
+                          : color.dark,
                 ),
               ),
             if (showTimer) ...[
@@ -448,7 +435,7 @@ class _GameScreenState extends State<GameScreen> {
         duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: active ? color.light : Theme.of(context).colorScheme.surfaceContainerHighest,
+          color: active ? _tint(color) : Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: active ? color.color : Colors.transparent, width: 3),
         ),
@@ -501,15 +488,6 @@ class _ChatToast extends StatelessWidget {
   }
 }
 
-/// Quick phrases for the chat, one tap to send.
-const quickChat = [
-  'তাড়াতাড়ি খেলো!',
-  'ভালো চাল!',
-  'হাহাহা 😂',
-  'এক মিনিট',
-  'আবার খেলবা?',
-  'Good game!',
-];
 
 /// The chat: messages, quick phrases and a text box.
 class _ChatSheet extends StatefulWidget {
@@ -540,7 +518,7 @@ class _ChatSheetState extends State<_ChatSheet> {
     if (ok) {
       _text.clear();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't send. Try again.")));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr.couldNotSend)));
     }
   }
 
@@ -559,7 +537,7 @@ class _ChatSheetState extends State<_ChatSheet> {
                 builder: (context, _) {
                   final chat = g.chat;
                   if (chat.isEmpty) {
-                    return const Center(child: Text('No messages yet. Say hi!'));
+                    return Center(child: Text(tr.noMessages));
                   }
                   return ListView.builder(
                     reverse: true,
@@ -603,7 +581,7 @@ class _ChatSheetState extends State<_ChatSheet> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 children: [
-                  for (final q in quickChat)
+                  for (final q in tr.quickChat)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: ActionChip(label: Text(q), onPressed: _sending ? null : () => _send(q)),
@@ -623,8 +601,8 @@ class _ChatSheetState extends State<_ChatSheet> {
                         maxLength: ChatMessage.maxLength,
                         textInputAction: TextInputAction.send,
                         onSubmitted: _send,
-                        decoration: const InputDecoration(
-                          hintText: 'Message',
+                        decoration: InputDecoration(
+                          hintText: tr.message,
                           counterText: '',
                           border: OutlineInputBorder(),
                           isDense: true,
@@ -632,7 +610,7 @@ class _ChatSheetState extends State<_ChatSheet> {
                       ),
                     ),
                     IconButton.filled(
-                      tooltip: 'Send',
+                      tooltip: tr.send,
                       onPressed: _sending ? null : () => _send(_text.text),
                       icon: const Icon(Icons.send),
                     ),

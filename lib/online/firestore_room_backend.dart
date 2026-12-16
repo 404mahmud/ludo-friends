@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../engine/engine.dart';
 import 'room.dart';
+import '../l10n/strings.dart';
 
 /// Rooms stored in Cloud Firestore, players identified by anonymous sign-in.
 /// The anonymous account stays on the phone, so reopening the app and
@@ -97,7 +98,7 @@ class FirestoreRoomBackend implements RoomBackend {
       });
       if (created) return code;
     }
-    throw RoomException('Could not create a room. Please try again.');
+    throw RoomException(tr.couldNotCreate);
   }
 
   @override
@@ -106,12 +107,12 @@ class FirestoreRoomBackend implements RoomBackend {
     final ref = _ref(code);
     return _db.runTransaction((tx) async {
       final snap = await tx.get(ref);
-      if (!snap.exists) throw RoomException('No game found with code $code');
+      if (!snap.exists) throw RoomException(tr.noGameFound(code));
       final room = Room.fromMap(code, snap.data()!);
       if (room.players.containsKey(uid)) return room; // rejoining
-      if (room.status != RoomStatus.lobby) throw RoomException('That game has already started');
+      if (room.status != RoomStatus.lobby) throw RoomException(tr.alreadyStarted);
       final color = room.nextFreeColor;
-      if (color == null) throw RoomException('That game is full');
+      if (color == null) throw RoomException(tr.gameFull);
       tx.update(ref, {
         'players.$uid': {'name': name, 'color': color.name},
         'updatedAt': FieldValue.serverTimestamp(),
@@ -134,8 +135,8 @@ class FirestoreRoomBackend implements RoomBackend {
     final ref = _ref(code);
     await _db.runTransaction((tx) async {
       final room = Room.fromMap(code, (await tx.get(ref)).data()!);
-      if (room.hostUid != uid) throw RoomException('Only the host can start the game');
-      if (!room.canStart) throw RoomException('Waiting for more players');
+      if (room.hostUid != uid) throw RoomException(tr.onlyHostStarts);
+      if (!room.canStart) throw RoomException(tr.waitingForMore);
       final colors = room.seated.map((p) => p.color).toList();
       tx.update(ref, {
         'status': RoomStatus.playing.name,

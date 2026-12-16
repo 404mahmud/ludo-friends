@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../engine/engine.dart';
+import '../l10n/strings.dart';
 
 typedef MovingToken = ({PlayerColor color, int index, int progress});
 
@@ -64,7 +65,7 @@ abstract class GameController extends ChangeNotifier {
   /// Headline for the end of the game.
   String winnerTitle() {
     final w = state.rankings.first;
-    return w == me ? 'You win!' : '${nameOf(w)} wins!';
+    return w == me ? tr.youWin : tr.wins(nameOf(w));
   }
 
   /// Called at moments worth a sound effect.
@@ -105,7 +106,7 @@ abstract class GameController extends ChangeNotifier {
 
   Future<void> presentForfeit(ForfeitAction action) async {
     final next = state.apply(action);
-    notice = '${nameOf(action.player)} left the game';
+    notice = tr.leftGame(nameOf(action.player));
     _commit(next);
     notify();
   }
@@ -131,8 +132,8 @@ abstract class GameController extends ChangeNotifier {
 
     // The turn passed straight away: show why, then hand over the dice.
     notice = action.value == 6 && state.sixesInRow == 2
-        ? 'Three 6s in a row: turn lost'
-        : 'No moves possible';
+        ? tr.threeSixes
+        : tr.noMoves;
     notify();
     await pause(1000);
     if (_stale(e)) return;
@@ -160,13 +161,13 @@ abstract class GameController extends ChangeNotifier {
     final next = state.apply(action);
     _moving = null;
     if (_opponentsInBase(next, player) > _opponentsInBase(state, player)) {
-      notice = '${nameOf(player)} captured a token!';
+      notice = tr.captured(nameOf(player));
       _sound(GameSound.capture);
     } else if (next.rankings.contains(player) && !state.rankings.contains(player)) {
-      notice = '${nameOf(player)} finished ${ordinal(next.rankings.indexOf(player))}!';
+      notice = tr.finished(nameOf(player), next.rankings.indexOf(player));
       _sound(GameSound.finish);
     } else if (to == Board.homeProgress) {
-      notice = 'Token home!';
+      notice = tr.tokenHome;
       _sound(GameSound.home);
     }
     _commit(next);
@@ -203,8 +204,8 @@ abstract class GameController extends ChangeNotifier {
       .where((p) => p == Board.inBase)
       .length;
 
-  static String colorLabel(PlayerColor c) => '${c.name[0].toUpperCase()}${c.name.substring(1)}';
-  static String ordinal(int i) => const ['1st', '2nd', '3rd', '4th'][i];
+  static String colorLabel(PlayerColor c) => tr.color(c);
+  static String ordinal(int i) => tr.ordinal(i);
 
   Future<void> pause(int ms) => Future.delayed(Duration(milliseconds: (ms * speed).round()));
 

@@ -15,12 +15,21 @@ Future<void> pumpFor(WidgetTester tester, Duration total) async {
   }
 }
 
+/// Waits for the home screen's cards to slide in, scrolls to [label] and
+/// taps it.
+Future<void> tapOnHome(WidgetTester tester, String label) async {
+  await pumpFor(tester, const Duration(milliseconds: 1500));
+  await tester.scrollUntilVisible(find.text(label), 200, scrollable: find.byType(Scrollable).first);
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.tap(find.text(label));
+}
+
 void main() {
   testWidgets('home screen starts a 2-player local game', (tester) async {
     await tester.pumpWidget(const LudoApp());
     expect(find.text('Ludo Friends'), findsOneWidget);
 
-    await tester.tap(find.text('2 players'));
+    await tapOnHome(tester, '2 players');
     await pumpFor(tester, const Duration(seconds: 1));
 
     expect(find.byType(BoardView), findsOneWidget);
@@ -39,8 +48,7 @@ void main() {
 
   testWidgets('online button explains when Firebase is not set up', (tester) async {
     await tester.pumpWidget(const LudoApp());
-    await tester.ensureVisible(find.text('Create or join with a code'));
-    await tester.tap(find.text('Create or join with a code'));
+    await tapOnHome(tester, 'Create or join with a code');
     await tester.pump();
     expect(find.text('Online play isn\'t set up yet'), findsOneWidget);
   });
@@ -50,8 +58,7 @@ void main() {
     final server = FakeServer();
     await tester.pumpWidget(LudoApp(onlineBackend: server.phone('alice')));
 
-    await tester.ensureVisible(find.text('Create or join with a code'));
-    await tester.tap(find.text('Create or join with a code'));
+    await tapOnHome(tester, 'Create or join with a code');
     await pumpFor(tester, const Duration(seconds: 1));
     expect(find.byType(OnlineMenuScreen), findsOneWidget);
 

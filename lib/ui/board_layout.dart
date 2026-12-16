@@ -34,6 +34,9 @@ abstract final class BoardLayout {
   /// Seat 0's start square, marked with a star.
   static const Offset seat0Start = Offset(1, 6);
 
+  /// The safe star eight squares after seat 0's start (absolute square 8).
+  static const Offset seat0Star = Offset(6, 2);
+
   /// Token spots for tokens still in base: the four corners of the yard
   /// picture, so the picture itself stays visible.
   static const List<Offset> seat0YardSpots = [

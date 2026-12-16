@@ -10,8 +10,8 @@ import '../engine/engine.dart';
 import '../game/online_game_controller.dart';
 import '../online/room.dart';
 import 'game_screen.dart';
-import 'palette.dart';
 import 'token_view.dart';
+import '../l10n/strings.dart';
 
 /// Waiting room: shows the code to share and who has joined. Everyone moves
 /// to the board as soon as the host starts (or straight away when rejoining
@@ -53,9 +53,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => GameScreen(
-            title: 'Game ${room.code}',
+            title: tr.gameTitle(room.code),
             create: () => OnlineGameController(backend: widget.backend, room: room),
-            leaveMessage: 'You can come back to this game by joining with code ${room.code}.',
+            leaveMessage: tr.comeBackWithCode(room.code),
           ),
         ),
       );
@@ -76,7 +76,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
   void _copy() {
     Clipboard.setData(ClipboardData(text: widget.code));
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code copied')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr.codeCopied)));
   }
 
   void _share() => SharePlus.instance.share(ShareParams(text: Invite.shareText(widget.code)));
@@ -86,14 +86,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
     final room = _room;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Game lobby')),
+      appBar: AppBar(title: Text(tr.lobby)),
       body: SafeArea(
         child: room == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
-                  Text('Share this code with your friends', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+                  Text(tr.shareThisCode, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 12),
                   Card(
                     child: Padding(
@@ -111,15 +111,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
-                      child: OutlinedButton.icon(onPressed: _copy, icon: const Icon(Icons.copy), label: const Text('Copy')),
+                      child: OutlinedButton.icon(onPressed: _copy, icon: const Icon(Icons.copy), label: Text(tr.copy)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: FilledButton.icon(onPressed: _share, icon: const Icon(Icons.share), label: const Text('Share')),
+                      child: FilledButton.icon(onPressed: _share, icon: const Icon(Icons.share), label: Text(tr.share)),
                     ),
                   ]),
                   const SizedBox(height: 32),
-                  Text('Players (${room.players.length}/${room.maxPlayers})', style: theme.textTheme.titleMedium),
+                  Text(tr.playersCount(room.players.length, room.maxPlayers), style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
                   for (final color in Room.seatOrder(room.maxPlayers)) _seat(room, color),
                   const SizedBox(height: 24),
@@ -129,15 +129,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                       child: Text(
                         !room.canStart
-                            ? 'Waiting for players...'
+                            ? tr.waitingForPlayers
                             : room.isFull
-                                ? 'Start game'
-                                : 'Start with ${room.players.length} players',
+                                ? tr.startGame
+                                : tr.startWith(room.players.length),
                       ),
                     )
                   else
                     Text(
-                      'Waiting for the host to start the game...',
+                      tr.waitingForHost,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge,
                     ),
@@ -150,19 +150,19 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Widget _seat(Room room, PlayerColor color) {
     final p = room.playerAt(color);
     final tags = [
-      if (p?.uid == room.hostUid) 'host',
-      if (p?.uid == widget.backend.uid) 'you',
+      if (p?.uid == room.hostUid) tr.host,
+      if (p?.uid == widget.backend.uid) tr.you,
     ];
     return ListTile(
       leading: SizedBox(width: 32, height: 32, child: TokenView(color: color, size: 32)),
       title: Text(
-        p?.name ?? 'Waiting for a friend...',
+        p?.name ?? tr.waitingForFriend,
         style: TextStyle(
           fontWeight: p == null ? FontWeight.normal : FontWeight.w600,
           color: p == null ? Theme.of(context).disabledColor : null,
         ),
       ),
-      subtitle: Text(color.label),
+      subtitle: Text(tr.color(color)),
       trailing: tags.isEmpty ? null : Chip(label: Text(tags.join(' · '))),
     );
   }

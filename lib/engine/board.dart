@@ -18,8 +18,9 @@ abstract final class Board {
   static const int homeProgress = 56;
   static const int tokensPerPlayer = 4;
 
-  /// Only the four start squares (marked with a star) are safe.
-  static const Set<int> safeSquares = {0, 13, 26, 39};
+  /// Eight safe squares: each start square, and the star eight squares
+  /// further on. Tokens there cannot be captured.
+  static const Set<int> safeSquares = {0, 8, 13, 21, 26, 34, 39, 47};
 
   static int startSquare(PlayerColor c) => c.index * 13;
 

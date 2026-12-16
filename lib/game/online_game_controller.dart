@@ -3,6 +3,7 @@ import 'dart:async';
 import '../engine/engine.dart';
 import '../online/room.dart';
 import 'game_controller.dart';
+import '../l10n/strings.dart';
 
 /// A game played across phones. Each phone only acts for its own colour;
 /// every action (its own included) arrives back through [RoomBackend.watch]
@@ -104,8 +105,8 @@ class OnlineGameController extends GameController {
   /// Display name for the sender of a chat message.
   String senderName(ChatMessage m) {
     final c = _room.colorOf(m.uid);
-    if (m.uid == backend.uid) return 'You';
-    return c == null ? 'Player' : shortNameOf(c);
+    if (m.uid == backend.uid) return tr.you;
+    return c == null ? tr.player : shortNameOf(c);
   }
 
   PlayerColor? senderColor(ChatMessage m) => _room.colorOf(m.uid);
@@ -176,12 +177,12 @@ class OnlineGameController extends GameController {
   String nameOf(PlayerColor c) {
     final p = _room.playerAt(c);
     if (p == null) return GameController.colorLabel(c);
-    return c == myColor ? '${p.name} (you)' : p.name;
+    return c == myColor ? tr.youTag(p.name) : p.name;
   }
 
   /// Name without the "(you)" tag, for tight spaces.
   @override
-  String? tagOf(PlayerColor c) => isAway(c) ? 'Away' : isMe(c) ? 'You' : null;
+  String? tagOf(PlayerColor c) => isAway(c) ? tr.away : isMe(c) ? tr.you : null;
 
   @override
   String shortNameOf(PlayerColor c) => _room.playerAt(c)?.name ?? GameController.colorLabel(c);
@@ -267,7 +268,7 @@ class OnlineGameController extends GameController {
     } catch (e) {
       // A stand-in move losing a race with another phone is expected; only
       // report failures of our own moves.
-      if (!action.auto) error = 'Could not send your move. Check your connection.';
+      if (!action.auto) error = tr.couldNotSendMove;
     } finally {
       _sending = false;
       notify();
@@ -306,7 +307,7 @@ class OnlineGameController extends GameController {
   }
 
   void _onError(Object e) {
-    error = 'Lost connection to the game';
+    error = tr.lostConnection;
     notify();
   }
 
@@ -324,7 +325,7 @@ class OnlineGameController extends GameController {
       if (disposed) return;
       if (e != epoch) continue; // resynced meanwhile; _presented was reset
       _presented++;
-      if (action.auto && notice == null) notice = '${nameOf(action.player)} is away: playing for them';
+      if (action.auto && notice == null) notice = tr.awayPlayingFor(nameOf(action.player));
     }
     _draining = false;
     busy = false;

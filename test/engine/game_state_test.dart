@@ -83,13 +83,22 @@ void main() {
       expect(s.phase, TurnPhase.roll);
     });
 
-    test('only start squares are safe: other squares allow captures', () {
-      // Red starts at 13: progress 8 = square 21. Yellow starts at 39:
-      // progress 34 = square 21 too.
+    test('no capture on a star square', () {
+      // Red starts at 13: progress 8 = square 21, a star. Yellow starts at
+      // 39: progress 34 = square 21 too.
       var s = position({red: [5, base, base, base], yellow: [34, base, base, base]});
       s = s.apply(const RollAction(red, 3)).apply(const MoveAction(red, 0));
-      expect(s.tokens[yellow]![0], base);
-      expect(s.currentPlayer, red, reason: 'a capture earns another roll');
+      expect(s.tokens[yellow]![0], 34);
+      expect(s.currentPlayer, yellow);
+    });
+
+    test('there are eight safe squares', () {
+      expect(Board.safeSquares, hasLength(8));
+      for (final start in [0, 13, 26, 39]) {
+        expect(Board.isSafe(start), isTrue);
+        expect(Board.isSafe(start + 8), isTrue);
+        expect(Board.isSafe(start + 1), isFalse);
+      }
     });
 
     test('no capture on a start square', () {

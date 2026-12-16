@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../online/room.dart';
 import 'lobby_screen.dart';
+import '../l10n/strings.dart';
 
 /// Pick a name, then create a game (and get a code) or join one with a code.
 class OnlineMenuScreen extends StatefulWidget {
@@ -47,7 +48,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   String? get _cleanName {
     final n = _name.text.trim();
     if (n.isEmpty) {
-      _toast('Enter your name first');
+      _toast(tr.enterNameFirst);
       return null;
     }
     return n.length > 16 ? n.substring(0, 16) : n;
@@ -71,7 +72,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
     } on RoomException catch (e) {
       _toast(e.message);
     } catch (e) {
-      _toast('Something went wrong. Check your internet connection.');
+      _toast(tr.somethingWrong);
       debugPrint('Online error: $e');
     } finally {
       if (mounted) setState(() => _working = false);
@@ -84,7 +85,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   Future<void> _join() => _run((name) async {
         final code = Room.normalizeCode(_code.text);
         if (code.length != Room.codeLength) {
-          throw RoomException('Codes are ${Room.codeLength} characters long');
+          throw RoomException(tr.codeLength(Room.codeLength));
         }
         await widget.backend.joinRoom(code, name: name);
         return code;
@@ -94,7 +95,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Play online')),
+      appBar: AppBar(title: Text(tr.playOnline)),
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: _working,
@@ -105,10 +106,10 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
                 maxLength: 16,
-                decoration: const InputDecoration(
-                  labelText: 'Your name',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.person),
+                decoration: InputDecoration(
+                  labelText: tr.yourName,
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.person),
                 ),
               ),
               if (widget.invitedCode != null) ...[
@@ -120,14 +121,14 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('You\'re invited!', style: theme.textTheme.titleLarge),
+                        Text(tr.invited, style: theme.textTheme.titleLarge),
                         const SizedBox(height: 4),
-                        Text('Enter your name above, then join game ${widget.invitedCode}.'),
+                        Text(tr.invitedBody(widget.invitedCode!)),
                         const SizedBox(height: 12),
                         FilledButton.icon(
                           onPressed: _join,
                           icon: const Icon(Icons.login),
-                          label: Text('Join game ${widget.invitedCode}'),
+                          label: Text(tr.joinGameCode(widget.invitedCode!)),
                           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                         ),
                       ],
@@ -137,12 +138,12 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
                 const SizedBox(height: 16),
               ],
               const SizedBox(height: 16),
-              Text('Start a new game', style: theme.textTheme.titleMedium),
+              Text(tr.startNewGame, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 2, label: Text('2 players')),
-                  ButtonSegment(value: 4, label: Text('Up to 4 players')),
+                segments: [
+                  ButtonSegment(value: 2, label: Text(tr.players(2))),
+                  ButtonSegment(value: 4, label: Text(tr.upToFour)),
                 ],
                 selected: {_players},
                 onSelectionChanged: (s) => setState(() => _players = s.first),
@@ -151,7 +152,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
               FilledButton.icon(
                 onPressed: _create,
                 icon: const Icon(Icons.add),
-                label: const Text('Create game & get a code'),
+                label: Text(tr.createGame),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               ),
               const SizedBox(height: 32),
@@ -159,12 +160,12 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
                 const Expanded(child: Divider()),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('or', style: theme.textTheme.bodyMedium),
+                  child: Text(tr.or, style: theme.textTheme.bodyMedium),
                 ),
                 const Expanded(child: Divider()),
               ]),
               const SizedBox(height: 24),
-              Text('Join a friend\'s game', style: theme.textTheme.titleMedium),
+              Text(tr.joinFriend, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               TextField(
                 controller: _code,
@@ -185,7 +186,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
               FilledButton.tonalIcon(
                 onPressed: _join,
                 icon: const Icon(Icons.login),
-                label: const Text('Join game'),
+                label: Text(tr.joinGame),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               ),
               if (_working) ...[

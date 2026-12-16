@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import '../l10n/strings.dart';
 
 /// A die. Shows [value] (or "ROLL" when null), tumbles while [rolling],
 /// and pulses when [canRoll] to invite a tap.
@@ -107,7 +108,7 @@ class _DiceViewState extends State<DiceView> with SingleTickerProviderStateMixin
               child: face == null
                   ? Center(
                       child: Text(
-                        'ROLL',
+                        tr.roll,
                         style: TextStyle(
                           fontSize: s * 0.24,
                           fontWeight: FontWeight.w900,

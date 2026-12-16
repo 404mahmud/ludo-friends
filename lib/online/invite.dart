@@ -1,4 +1,5 @@
 import 'room.dart';
+import '../l10n/strings.dart';
 
 /// Invite links. A friend taps https://ludo-friends-6b56e.web.app/join/CODE:
 /// with the app installed it opens straight into "Join game" with the code
@@ -10,9 +11,7 @@ abstract final class Invite {
 
   static String link(String code) => 'https://$host/join/$code';
 
-  static String shareText(String code) =>
-      'Play Ludo with me! Tap to join my game:\n${link(code)}\n\n'
-      'Or open Ludo Friends, tap "Play online" and enter code $code';
+  static String shareText(String code) => tr.inviteText(link(code), code);
 
   /// The room code in an invite link, or null if [uri] isn't one.
   static String? codeFrom(Uri uri) {

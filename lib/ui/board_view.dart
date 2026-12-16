@@ -59,26 +59,44 @@ class BoardView extends StatelessWidget {
         final t = placed[k];
         final group = bySquare[t.at]!;
         final crowded = group.length > 1;
-        final size = cell * (crowded ? 0.62 : 0.92);
         final fan = crowded ? _fan[group.indexOf(k) % 4] : Offset.zero;
         final centre = (t.at + const Offset(0.5, 0.5) + fan) * cell;
         final canTap = t.color == state.currentPlayer && movable.contains(t.index);
+        final moving = game.isMoving(t.color, t.index);
+        final turn = !state.isOver && t.color == state.currentPlayer;
+
+        // Movable and moving tokens stand up as tall pawns, their base on
+        // the square; the rest lie flat as discs.
+        final pawn = canTap || moving;
+        final double w, h, left, top;
+        if (pawn) {
+          w = cell * (crowded ? 0.95 : 1.2);
+          h = w * 1.45;
+          left = centre.dx - w / 2;
+          top = centre.dy + w * 0.25 - h * 0.9;
+        } else {
+          w = h = cell * (crowded ? 0.62 : 0.95);
+          left = centre.dx - w / 2;
+          top = centre.dy - h / 2;
+        }
         return AnimatedPositioned(
           key: ValueKey('${t.color.name}-${t.index}'),
           duration: const Duration(milliseconds: 130),
           curve: Curves.easeOut,
-          left: centre.dx - size / 2,
-          top: centre.dy - size / 2,
-          width: size,
-          height: size,
+          left: left,
+          top: top,
+          width: w,
+          height: h,
           child: _Hop(
             at: t.at,
             height: cell * 0.45,
             child: TokenView(
               color: t.color,
-              size: size,
+              size: w,
               highlight: canTap,
-              moving: game.isMoving(t.color, t.index),
+              moving: moving,
+              glow: turn,
+              pawn: pawn,
               onTap: () => game.move(t.index),
             ),
           ),
@@ -109,7 +127,10 @@ class BoardView extends StatelessWidget {
       }
 
       final order = [for (var k = 0; k < placed.length; k++) k]
-        ..sort((a, b) => rank(a).compareTo(rank(b)));
+        ..sort((a, b) {
+          final r = rank(a).compareTo(rank(b));
+          return r != 0 ? r : placed[a].at.dy.compareTo(placed[b].at.dy);
+        });
 
       return Center(
         child: Container(

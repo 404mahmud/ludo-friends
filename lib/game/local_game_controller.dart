@@ -1,5 +1,6 @@
 import '../engine/engine.dart';
 import 'game_controller.dart';
+import '../l10n/strings.dart';
 
 export 'game_controller.dart' show MovingToken;
 
@@ -34,16 +35,16 @@ class LocalGameController extends GameController {
 
   @override
   String nameOf(PlayerColor c) {
-    if (bots.contains(c)) return '${GameController.colorLabel(c)} (computer)';
-    if (c == me) return 'You';
+    if (bots.contains(c)) return tr.computerName(c);
+    if (c == me) return tr.you;
     return GameController.colorLabel(c);
   }
 
   @override
-  String shortNameOf(PlayerColor c) => c == me ? 'You' : GameController.colorLabel(c);
+  String shortNameOf(PlayerColor c) => c == me ? tr.you : GameController.colorLabel(c);
 
   @override
-  String? tagOf(PlayerColor c) => bots.contains(c) ? 'Computer' : null;
+  String? tagOf(PlayerColor c) => bots.contains(c) ? tr.computer : null;
 
   @override
   Future<void> roll() async {
