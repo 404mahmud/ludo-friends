@@ -5,6 +5,7 @@ import 'package:ludo_friends/ui/board_view.dart';
 import 'package:ludo_friends/ui/dice_view.dart';
 import 'package:ludo_friends/ui/lobby_screen.dart';
 import 'package:ludo_friends/ui/online_menu_screen.dart';
+import 'package:ludo_friends/snakes/snakes_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'online/fake_room_backend.dart';
@@ -15,11 +16,13 @@ Future<void> pumpFor(WidgetTester tester, Duration total) async {
   }
 }
 
-/// Waits for the home screen's cards to slide in, scrolls to [label] and
-/// taps it.
-Future<void> tapOnHome(WidgetTester tester, String label) async {
+/// Waits for the home screen's cards to slide in, opens [game], then
+/// scrolls to [label] on the next page and taps it.
+Future<void> tapOnHome(WidgetTester tester, String label, {String game = 'Classic Ludo'}) async {
   await pumpFor(tester, const Duration(milliseconds: 1500));
-  await tester.scrollUntilVisible(find.text(label), 200, scrollable: find.byType(Scrollable).first);
+  await tester.tap(find.text(game));
+  await pumpFor(tester, const Duration(milliseconds: 1500));
+  await tester.scrollUntilVisible(find.text(label), 200, scrollable: find.byType(Scrollable).last);
   await tester.pump(const Duration(milliseconds: 100));
   await tester.tap(find.text(label));
 }
@@ -43,6 +46,22 @@ void main() {
     await tester.pump();
     expect(find.text('Red is rolling...'), findsOneWidget);
     await pumpFor(tester, const Duration(seconds: 4));
+    expect(find.text('Red is rolling...'), findsNothing);
+  });
+
+  testWidgets('home screen starts a 3-player Snake Ludo game', (tester) async {
+    await tester.pumpWidget(const LudoApp());
+    await tapOnHome(tester, '3 players', game: 'Snake Ludo');
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.byType(SnakesScreen), findsOneWidget);
+    expect(find.text('Start'), findsNWidgets(3));
+    expect(find.text('Red\'s turn: tap the dice'), findsOneWidget);
+
+    await tester.tap(find.byType(DiceView));
+    await tester.pump();
+    expect(find.text('Red is rolling...'), findsOneWidget);
+    await pumpFor(tester, const Duration(seconds: 5));
     expect(find.text('Red is rolling...'), findsNothing);
   });
 

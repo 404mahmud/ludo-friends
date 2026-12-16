@@ -145,7 +145,13 @@ class _GameScreenState extends State<GameScreen> {
 
   Future<void> _showResults() async {
     final rematch = widget.rematch;
-    final choice = await showWinnerScreen(context, game, canRematch: rematch != null);
+    final info = WinnerInfo(
+      rankings: game.state.rankings,
+      title: game.winnerTitle(),
+      nameOf: game.nameOf,
+      forfeited: game.state.forfeited,
+    );
+    final choice = await showWinnerScreen(context, info, canRematch: rematch != null);
     if (!mounted) return;
     if (choice == 'again' && rematch != null) {
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => rematch()));

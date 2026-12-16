@@ -1,0 +1,124 @@
+import '../engine/engine.dart';
+
+/// The Snake Ludo board: squares 1..100 laid out in a 10 x 10 grid that
+/// snakes back and forth (1 bottom left, 100 top left), with snakes that
+/// bite you down and ladders that lift you up.
+abstract final class SnakesBoard {
+  static const last = 100;
+
+  /// Snake head -> tail.
+  static const snakes = <int, int>{
+    17: 7,
+    47: 26,
+    62: 19,
+    64: 60,
+    82: 43,
+    89: 53,
+    95: 24,
+    98: 78,
+  };
+
+  /// Ladder foot -> top.
+  static const ladders = <int, int>{
+    4: 14,
+    9: 31,
+    20: 38,
+    28: 84,
+    40: 59,
+    51: 67,
+    63: 81,
+    71: 91,
+  };
+
+  /// Column (0 = left) and row (0 = top) of square [n].
+  static (int col, int row) cell(int n) {
+    final r = (n - 1) ~/ 10; // 0 = bottom row
+    final c = r.isEven ? (n - 1) % 10 : 9 - (n - 1) % 10;
+    return (c, 9 - r);
+  }
+
+  /// Where a snake or ladder at [n] takes you, if there is one.
+  static int? jump(int n) => snakes[n] ?? ladders[n];
+}
+
+/// What one roll did to the player who rolled.
+enum SnakesMoveKind { move, climb, bite, bounce, win }
+
+typedef SnakesMove = ({PlayerColor player, int roll, int from, int landed, int to, SnakesMoveKind kind});
+
+/// The whole game at one moment. Immutable: [roll] returns the next state.
+///
+/// Rules: everyone starts off the board (0). Roll and move forward; land on
+/// a ladder's foot to climb it, on a snake's head to slide down it. You must
+/// land on 100 exactly (a roll that would overshoot is lost). A 6 rolls
+/// again. The first to reach 100 wins; the rest are ranked by how far
+/// they got.
+class SnakesState {
+  const SnakesState({
+    required this.players,
+    required this.positions,
+    this.turn = 0,
+    this.winner,
+    this.lastMove,
+  });
+
+  factory SnakesState.newGame({required int playerCount}) {
+    assert(playerCount >= 2 && playerCount <= 4);
+    final players = seatsFor(playerCount);
+    return SnakesState(players: players, positions: {for (final p in players) p: 0});
+  }
+
+  /// Seats for a game of [count]: red and yellow face each other first.
+  static List<PlayerColor> seatsFor(int count) =>
+      const [PlayerColor.red, PlayerColor.yellow, PlayerColor.blue, PlayerColor.green].take(count).toList();
+
+  final List<PlayerColor> players;
+
+  /// Square each player is on (0 = not on the board yet).
+  final Map<PlayerColor, int> positions;
+  final int turn;
+  final PlayerColor? winner;
+  final SnakesMove? lastMove;
+
+  PlayerColor get current => players[turn];
+  bool get isOver => winner != null;
+
+  /// Winner first, then everyone else by how far along they are.
+  List<PlayerColor> get rankings {
+    final rest = players.where((p) => p != winner).toList()
+      ..sort((a, b) => positions[b]!.compareTo(positions[a]!));
+    return [?winner, ...rest];
+  }
+
+  /// The current player rolls [value].
+  SnakesState roll(int value) {
+    assert(!isOver && value >= 1 && value <= 6);
+    final p = current;
+    final from = positions[p]!;
+    final landed = from + value;
+    SnakesMove move;
+    var to = from;
+    if (landed > SnakesBoard.last) {
+      move = (player: p, roll: value, from: from, landed: from, to: from, kind: SnakesMoveKind.bounce);
+    } else {
+      to = SnakesBoard.jump(landed) ?? landed;
+      final kind = to == SnakesBoard.last
+          ? SnakesMoveKind.win
+          : to > landed
+              ? SnakesMoveKind.climb
+              : to < landed
+                  ? SnakesMoveKind.bite
+                  : SnakesMoveKind.move;
+      move = (player: p, roll: value, from: from, landed: landed, to: to, kind: kind);
+    }
+    final won = to == SnakesBoard.last;
+    final again = value == 6 && !won;
+    return SnakesState(
+      players: players,
+      positions: {...positions, p: to},
+      turn: won || again ? turn : (turn + 1) % players.length,
+      winner: won ? p : null,
+      lastMove: move,
+    );
+  }
+}

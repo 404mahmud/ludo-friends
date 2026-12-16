@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_settings.dart';
 import '../engine/engine.dart';
-import '../game/game_controller.dart';
 import '../l10n/strings.dart';
 import 'palette.dart';
 import 'token_view.dart';
@@ -13,7 +12,17 @@ import 'token_view.dart';
 /// The end-of-game screen: the board blurs behind frosted glass, fireworks
 /// burst across the screen and the winner is crowned. Pops with 'home' or
 /// 'again'.
-Future<String?> showWinnerScreen(BuildContext context, GameController game, {required bool canRematch}) {
+/// What the winner screen shows: who finished where, and their names.
+class WinnerInfo {
+  const WinnerInfo({required this.rankings, required this.title, required this.nameOf, this.forfeited = const []});
+
+  final List<PlayerColor> rankings;
+  final String title;
+  final String Function(PlayerColor c) nameOf;
+  final List<PlayerColor> forfeited;
+}
+
+Future<String?> showWinnerScreen(BuildContext context, WinnerInfo game, {required bool canRematch}) {
   Haptics.celebrate();
   return Navigator.of(context).push<String>(
     PageRouteBuilder(
@@ -29,7 +38,7 @@ Future<String?> showWinnerScreen(BuildContext context, GameController game, {req
 class _WinnerScreen extends StatefulWidget {
   const _WinnerScreen({required this.game, required this.canRematch});
 
-  final GameController game;
+  final WinnerInfo game;
   final bool canRematch;
 
   @override
@@ -53,7 +62,7 @@ class _WinnerScreenState extends State<_WinnerScreen> with TickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     final game = widget.game;
-    final ranks = game.state.rankings;
+    final ranks = game.rankings;
     final winner = ranks.first;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
@@ -100,7 +109,7 @@ class _WinnerScreenState extends State<_WinnerScreen> with TickerProviderStateMi
     );
   }
 
-  Widget _card(BuildContext context, GameController game, List<PlayerColor> ranks, PlayerColor winner, bool dark) {
+  Widget _card(BuildContext context, WinnerInfo game, List<PlayerColor> ranks, PlayerColor winner, bool dark) {
     final glass = (dark ? Colors.black : Colors.white).withValues(alpha: dark ? 0.35 : 0.55);
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
@@ -127,7 +136,7 @@ class _WinnerScreenState extends State<_WinnerScreen> with TickerProviderStateMi
               SizedBox(width: 84, height: 84, child: TokenView(color: winner, size: 84, highlight: true)),
               const SizedBox(height: 8),
               Text(
-                game.winnerTitle(),
+                game.title,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 30,
@@ -177,8 +186,8 @@ class _WinnerScreenState extends State<_WinnerScreen> with TickerProviderStateMi
     );
   }
 
-  Widget _rankRow(GameController game, PlayerColor c, int i, bool dark) {
-    final left = game.state.forfeited.contains(c);
+  Widget _rankRow(WinnerInfo game, PlayerColor c, int i, bool dark) {
+    final left = game.forfeited.contains(c);
     final medal = const ['🥇', '🥈', '🥉', '🎖️'][i];
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),

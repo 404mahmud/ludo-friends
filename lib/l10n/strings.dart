@@ -131,6 +131,21 @@ abstract class Strings {
   String get gameFull;
   String get onlyHostStarts;
   String get waitingForMore;
+  // ---- Game picker and Snake Ludo ----
+  String get classicLudo;
+  String get classicHint;
+  String get snakeLudo;
+  String get snakeHint;
+  String get howToPlay;
+  String get play;
+  String get onlineClassicOnly;
+  String needExact(int count);
+  String climbed(String name);
+  String bitten(String name);
+  String get rollAgain;
+  String square(int number);
+  String get start;
+
 }
 
 class EnStrings extends Strings {
@@ -371,6 +386,33 @@ class EnStrings extends Strings {
   String get onlyHostStarts => 'Only the host can start the game';
   @override
   String get waitingForMore => 'Waiting for more players';
+  @override
+  String get classicLudo => 'Classic Ludo';
+  @override
+  String get classicHint => 'Race your four tokens home';
+  @override
+  String get snakeLudo => 'Snake Ludo';
+  @override
+  String get snakeHint => 'Climb ladders, dodge snakes, reach 100';
+  @override
+  String get howToPlay => 'How do you want to play?';
+  @override
+  String get play => 'Play';
+  @override
+  String get onlineClassicOnly => 'Online play is for Classic Ludo for now';
+  @override
+  String needExact(int count) => 'Need exactly $count to reach 100';
+  @override
+  String climbed(String name) => '$name climbed a ladder!';
+  @override
+  String bitten(String name) => 'A snake bit $name!';
+  @override
+  String get rollAgain => 'Six! Roll again';
+  @override
+  String square(int number) => 'Square $number';
+  @override
+  String get start => 'Start';
+
 }
 
 class BnStrings extends Strings {
@@ -617,4 +659,31 @@ class BnStrings extends Strings {
   String get onlyHostStarts => 'শুধু হোস্ট খেলা শুরু করতে পারে';
   @override
   String get waitingForMore => 'আরও খেলোয়াড়ের অপেক্ষা';
+
+  @override
+  String get classicLudo => 'ক্লাসিক লুডু';
+  @override
+  String get classicHint => 'চারটে গুটি ঘরে তোলো';
+  @override
+  String get snakeLudo => 'সাপ লুডু';
+  @override
+  String get snakeHint => 'মই বেয়ে ওঠো, সাপ এড়াও, ১০০-তে পৌঁছাও';
+  @override
+  String get howToPlay => 'কীভাবে খেলবে?';
+  @override
+  String get play => 'খেলো';
+  @override
+  String get onlineClassicOnly => 'অনলাইনে এখন শুধু ক্লাসিক লুডু খেলা যায়';
+  @override
+  String needExact(int count) => '১০০-তে যেতে ঠিক ${n(count)} লাগবে';
+  @override
+  String climbed(String name) => '$name মই বেয়ে উঠল!';
+  @override
+  String bitten(String name) => '$name-কে সাপে কাটল!';
+  @override
+  String get rollAgain => 'ছক্কা! আবার চালো';
+  @override
+  String square(int number) => 'ঘর ${n(number)}';
+  @override
+  String get start => 'শুরু';
 }
