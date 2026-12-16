@@ -13,6 +13,11 @@ abstract final class Sfx {
   /// Whether sound is on. Saved between launches.
   static final ValueNotifier<bool> on = ValueNotifier(true);
 
+  /// Sounds stored as MP3 rather than WAV. The dice is a recording of a die
+  /// rolling on wood (freesound community, via Pixabay); the rest were made
+  /// for the game.
+  static const _mp3 = {'dice'};
+
   static const _volumes = {
     'dice': 0.9,
     'step': 0.45,
@@ -31,7 +36,7 @@ abstract final class Sfx {
       final context = AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build();
       for (final name in _volumes.keys) {
         _pools[name] = await AudioPool.create(
-          source: AssetSource('sounds/$name.wav'),
+          source: AssetSource('sounds/$name.${_mp3.contains(name) ? 'mp3' : 'wav'}'),
           maxPlayers: name == 'step' ? 4 : 2,
           audioContext: context,
         );
