@@ -45,28 +45,34 @@ abstract final class AppSettings {
 
 /// Vibration feedback, respecting the player's setting.
 abstract final class Haptics {
-  static void tap() {
-    if (AppSettings.haptics.value) HapticFeedback.selectionClick();
-  }
+  static const _channel = MethodChannel('ludo/app');
 
-  static void light() {
-    if (AppSettings.haptics.value) HapticFeedback.lightImpact();
-  }
-
-  static void medium() {
-    if (AppSettings.haptics.value) HapticFeedback.mediumImpact();
-  }
-
-  static void heavy() {
-    if (AppSettings.haptics.value) HapticFeedback.heavyImpact();
-  }
-
-  /// A short celebratory pattern.
-  static Future<void> celebrate() async {
+  /// Plays a vibration pattern: [timings] are off/on pairs in ms, with a
+  /// strength 1..255 for each "on". Falls back to Flutter's haptics where
+  /// the native call isn't there (tests, other platforms).
+  static Future<void> _buzz(List<int> timings, List<int> amplitudes, Future<void> Function() fallback) async {
     if (!AppSettings.haptics.value) return;
-    for (var i = 0; i < 3; i++) {
-      await HapticFeedback.heavyImpact();
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+    try {
+      await _channel.invokeMethod<void>('vibrate', {'timings': timings, 'amplitudes': amplitudes});
+    } catch (_) {
+      try {
+        await fallback();
+      } catch (_) {}
     }
   }
+
+  static void tap() => _buzz(const [0, 15], const [0, 90], HapticFeedback.selectionClick);
+
+  static void light() => _buzz(const [0, 25], const [0, 130], HapticFeedback.lightImpact);
+
+  static void medium() => _buzz(const [0, 40], const [0, 190], HapticFeedback.mediumImpact);
+
+  static void heavy() => _buzz(const [0, 70], const [0, 255], HapticFeedback.heavyImpact);
+
+  /// A short celebratory pattern: three strong pulses then a long one.
+  static Future<void> celebrate() => _buzz(
+        const [0, 60, 90, 60, 90, 60, 120, 220],
+        const [0, 255, 0, 200, 0, 255, 0, 255],
+        HapticFeedback.heavyImpact,
+      );
 }
