@@ -124,7 +124,7 @@ class _WinnerScreenState extends State<_WinnerScreen> with TickerProviderStateMi
             children: [
               const _Trophy(),
               const SizedBox(height: 8),
-              SizedBox(width: 72, height: 104, child: TokenView(color: winner, size: 72, pawn: true, highlight: true)),
+              SizedBox(width: 84, height: 84, child: TokenView(color: winner, size: 84, highlight: true)),
               const SizedBox(height: 8),
               Text(
                 game.winnerTitle(),

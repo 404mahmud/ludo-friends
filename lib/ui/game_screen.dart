@@ -342,7 +342,7 @@ class _GameScreenState extends State<GameScreen> {
     final live = !s.isOver;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: live ? _tint(owner) : Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(18),
@@ -353,7 +353,7 @@ class _GameScreenState extends State<GameScreen> {
       ),
       child: DiceView(
         value: game.diceValue,
-        size: 60,
+        size: 92,
         rolling: game.rolling,
         canRoll: game.canRoll,
         accent: owner.dark,

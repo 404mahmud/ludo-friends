@@ -65,20 +65,10 @@ class BoardView extends StatelessWidget {
         final moving = game.isMoving(t.color, t.index);
         final turn = !state.isOver && t.color == state.currentPlayer;
 
-        // Movable and moving tokens stand up as tall pawns, their base on
-        // the square; the rest lie flat as discs.
-        final pawn = canTap || moving;
-        final double w, h, left, top;
-        if (pawn) {
-          w = cell * (crowded ? 0.95 : 1.2);
-          h = w * 1.45;
-          left = centre.dx - w / 2;
-          top = centre.dy + w * 0.25 - h * 0.9;
-        } else {
-          w = h = cell * (crowded ? 0.62 : 0.95);
-          left = centre.dx - w / 2;
-          top = centre.dy - h / 2;
-        }
+        final w = cell * (crowded ? 0.7 : 1.08);
+        final h = w;
+        final left = centre.dx - w / 2;
+        final top = centre.dy - h / 2;
         return AnimatedPositioned(
           key: ValueKey('${t.color.name}-${t.index}'),
           duration: const Duration(milliseconds: 130),
@@ -96,7 +86,6 @@ class BoardView extends StatelessWidget {
               highlight: canTap,
               moving: moving,
               glow: turn,
-              pawn: pawn,
               onTap: () => game.move(t.index),
             ),
           ),

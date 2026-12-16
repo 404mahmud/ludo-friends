@@ -294,9 +294,9 @@ class _LogoState extends State<_Logo> with SingleTickerProviderStateMixin {
                   // Each pawn hops in its own quarter of the cycle.
                   offset: Offset(0, -26 * _hop(v, i)),
                   child: SizedBox(
-                    width: 46,
-                    height: 68,
-                    child: TokenView(color: PlayerColor.values[i], size: 46, pawn: true),
+                    width: 54,
+                    height: 54,
+                    child: TokenView(color: PlayerColor.values[i], size: 54, glow: true),
                   ),
                 ),
               ],
