@@ -8,9 +8,13 @@ import '../l10n/strings.dart';
 
 /// Pick a name, then create a game (and get a code) or join one with a code.
 class OnlineMenuScreen extends StatefulWidget {
-  const OnlineMenuScreen({super.key, required this.backend, this.invitedCode});
+  const OnlineMenuScreen({super.key, required this.backend, this.invitedCode, this.game = GameKind.classic});
 
   final RoomBackend backend;
+
+  /// The game a new room is created for. Joining with a code joins
+  /// whichever game that room is.
+  final GameKind game;
 
   /// Set when the app was opened from an invite link.
   final String? invitedCode;
@@ -80,7 +84,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   }
 
   Future<void> _create() =>
-      _run((name) => widget.backend.createRoom(maxPlayers: _players, name: name));
+      _run((name) => widget.backend.createRoom(maxPlayers: _players, name: name, game: widget.game));
 
   Future<void> _join() => _run((name) async {
         final code = Room.normalizeCode(_code.text);
@@ -95,7 +99,9 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr.playOnline)),
+      appBar: AppBar(
+        title: Text('${tr.playOnline} · ${widget.game == GameKind.snakes ? tr.snakeLudo : tr.classicLudo}'),
+      ),
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: _working,

@@ -11,8 +11,6 @@ import 'game_screen.dart';
 import 'home_widgets.dart';
 import 'online_menu_screen.dart';
 
-enum GameKind { classic, snakes }
-
 /// The second page: how to play the chosen game (on this phone, against
 /// the computer, or online) and with how many players.
 class ModeScreen extends StatefulWidget {
@@ -46,7 +44,7 @@ class _ModeScreenState extends State<ModeScreen> with SingleTickerProviderStateM
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr.onlineNotSetUp)));
       return;
     }
-    _push(OnlineMenuScreen(backend: backend));
+    _push(OnlineMenuScreen(backend: backend, game: widget.kind));
   }
 
   @override
@@ -116,6 +114,14 @@ class _ModeScreenState extends State<ModeScreen> with SingleTickerProviderStateM
     );
   }
 
+  Widget _onlineCard() => ModeCard(
+        icon: Icons.public_rounded,
+        title: tr.playOnline,
+        subtitle: tr.onlineHint,
+        colors: const [Color(0xFF42A5F5), Color(0xFF3949AB)],
+        actions: [Choice(label: tr.onlineButton, icon: Icons.qr_code_2_rounded, onTap: _openOnline)],
+      );
+
   List<Widget> _classicCards() => [
         ModeCard(
           icon: Icons.groups_rounded,
@@ -137,13 +143,7 @@ class _ModeScreenState extends State<ModeScreen> with SingleTickerProviderStateM
             Choice(label: tr.opponents(3), seats: PlayerColor.values, onTap: () => _push(GameScreen.vsComputer(3))),
           ],
         ),
-        ModeCard(
-          icon: Icons.public_rounded,
-          title: tr.playOnline,
-          subtitle: tr.onlineHint,
-          colors: const [Color(0xFF42A5F5), Color(0xFF3949AB)],
-          actions: [Choice(label: tr.onlineButton, icon: Icons.qr_code_2_rounded, onTap: _openOnline)],
-        ),
+        _onlineCard(),
       ];
 
   List<Widget> _snakeCards() => [
@@ -167,10 +167,6 @@ class _ModeScreenState extends State<ModeScreen> with SingleTickerProviderStateM
               Choice(label: tr.opponents(n), seats: SnakesState.seatsFor(n + 1), onTap: () => _push(SnakesScreen.vsComputer(n))),
           ],
         ),
-        Text(
-          tr.onlineClassicOnly,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
-        ),
+        _onlineCard(),
       ];
 }

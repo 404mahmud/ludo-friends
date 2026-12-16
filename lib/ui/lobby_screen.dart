@@ -10,6 +10,7 @@ import '../engine/engine.dart';
 import '../game/online_game_controller.dart';
 import '../online/room.dart';
 import 'game_screen.dart';
+import '../snakes/snakes_screen.dart';
 import 'token_view.dart';
 import '../l10n/strings.dart';
 
@@ -52,11 +53,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => GameScreen(
-            title: tr.gameTitle(room.code),
-            create: () => OnlineGameController(backend: widget.backend, room: room),
-            leaveMessage: tr.comeBackWithCode(room.code),
-          ),
+          builder: (_) => room.game == GameKind.snakes
+              ? SnakesScreen.online(widget.backend, room)
+              : GameScreen(
+                  title: tr.gameTitle(room.code),
+                  create: () => OnlineGameController(backend: widget.backend, room: room),
+                  leaveMessage: tr.comeBackWithCode(room.code),
+                ),
         ),
       );
     }
@@ -93,6 +96,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
             : ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
+                  Center(
+                    child: Chip(
+                      avatar: Icon(room.game == GameKind.snakes ? Icons.stairs_rounded : Icons.grid_view_rounded, size: 18),
+                      label: Text(
+                        room.game == GameKind.snakes ? tr.snakeLudo : tr.classicLudo,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Text(tr.shareThisCode, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 12),
                   Card(

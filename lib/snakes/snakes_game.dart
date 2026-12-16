@@ -52,7 +52,7 @@ typedef SnakesMove = ({PlayerColor player, int roll, int from, int landed, int t
 /// a ladder's foot to climb it, on a snake's head to slide down it. You must
 /// land on 100 exactly (a roll that would overshoot is lost). A 6 rolls
 /// again. The first to reach 100 wins; the rest are ranked by how far
-/// they got.
+/// they got. Online, a player may quit; if only one is left, they win.
 class SnakesState {
   const SnakesState({
     required this.players,
@@ -60,13 +60,21 @@ class SnakesState {
     this.turn = 0,
     this.winner,
     this.lastMove,
+    this.forfeited = const [],
   });
 
   factory SnakesState.newGame({required int playerCount}) {
     assert(playerCount >= 2 && playerCount <= 4);
-    final players = seatsFor(playerCount);
-    return SnakesState(players: players, positions: {for (final p in players) p: 0});
+    return SnakesState.start(seatsFor(playerCount));
   }
+
+  /// A fresh game for these seats, in turn order.
+  factory SnakesState.start(List<PlayerColor> players) =>
+      SnakesState(players: players, positions: {for (final p in players) p: 0});
+
+  /// Rebuild an online game from its seats and every action so far.
+  factory SnakesState.replay(List<PlayerColor> players, List<GameAction> actions) =>
+      actions.fold(SnakesState.start(players), (s, a) => s.apply(a));
 
   /// Seats for a game of [count]: red and yellow face each other first.
   static List<PlayerColor> seatsFor(int count) =>
@@ -80,14 +88,57 @@ class SnakesState {
   final PlayerColor? winner;
   final SnakesMove? lastMove;
 
+  /// Players who quit, in the order they left.
+  final List<PlayerColor> forfeited;
+
   PlayerColor get current => players[turn];
   bool get isOver => winner != null;
 
-  /// Winner first, then everyone else by how far along they are.
+  /// Players still in the game.
+  List<PlayerColor> get active => players.where((p) => !forfeited.contains(p)).toList();
+
+  /// Winner first, then everyone still playing by how far along they are,
+  /// then those who quit.
   List<PlayerColor> get rankings {
-    final rest = players.where((p) => p != winner).toList()
+    final rest = active.where((p) => p != winner).toList()
       ..sort((a, b) => positions[b]!.compareTo(positions[a]!));
-    return [?winner, ...rest];
+    return [?winner, ...rest, ...forfeited.reversed];
+  }
+
+  /// The next seat after [from] that is still playing.
+  int _nextTurn(int from, List<PlayerColor> gone) {
+    var i = from;
+    for (var k = 0; k < players.length; k++) {
+      i = (i + 1) % players.length;
+      if (!gone.contains(players[i])) return i;
+    }
+    return from;
+  }
+
+  /// Apply an online action: a roll (which also moves) or someone quitting.
+  SnakesState apply(GameAction action) => switch (action) {
+        RollAction(:final player, :final value) => player == current && !isOver
+            ? roll(value)
+            : throw StateError('$player rolled out of turn'),
+        ForfeitAction(:final player) => forfeit(player),
+        MoveAction() => throw StateError('Snake Ludo has no token moves'),
+      };
+
+  /// [p] leaves the game. If only one player is left, they win.
+  SnakesState forfeit(PlayerColor p) {
+    if (isOver || forfeited.contains(p) || !players.contains(p)) {
+      throw StateError('$p cannot quit now');
+    }
+    final gone = [...forfeited, p];
+    final left = players.where((x) => !gone.contains(x)).toList();
+    return SnakesState(
+      players: players,
+      positions: positions,
+      turn: current == p ? _nextTurn(turn, gone) : turn,
+      winner: left.length == 1 ? left.single : null,
+      lastMove: lastMove,
+      forfeited: gone,
+    );
   }
 
   /// The current player rolls [value].
@@ -116,9 +167,10 @@ class SnakesState {
     return SnakesState(
       players: players,
       positions: {...positions, p: to},
-      turn: won || again ? turn : (turn + 1) % players.length,
+      turn: won || again ? turn : _nextTurn(turn, forfeited),
       winner: won ? p : null,
       lastMove: move,
+      forfeited: forfeited,
     );
   }
 }

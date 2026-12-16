@@ -138,7 +138,6 @@ abstract class Strings {
   String get snakeHint;
   String get howToPlay;
   String get play;
-  String get onlineClassicOnly;
   String needExact(int count);
   String climbed(String name);
   String bitten(String name);
@@ -398,8 +397,6 @@ class EnStrings extends Strings {
   String get howToPlay => 'How do you want to play?';
   @override
   String get play => 'Play';
-  @override
-  String get onlineClassicOnly => 'Online play is for Classic Ludo for now';
   @override
   String needExact(int count) => 'Need exactly $count to reach 100';
   @override
@@ -672,8 +669,6 @@ class BnStrings extends Strings {
   String get howToPlay => 'কীভাবে খেলবে?';
   @override
   String get play => 'খেলো';
-  @override
-  String get onlineClassicOnly => 'অনলাইনে এখন শুধু ক্লাসিক লুডু খেলা যায়';
   @override
   String needExact(int count) => '১০০-তে যেতে ঠিক ${n(count)} লাগবে';
   @override

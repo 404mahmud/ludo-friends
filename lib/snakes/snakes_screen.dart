@@ -3,22 +3,29 @@ import 'package:material_ui/material_ui.dart';
 import '../app_settings.dart';
 import '../engine/engine.dart';
 import '../game/game_controller.dart';
+import '../game/room_social.dart';
 import '../l10n/strings.dart';
+import '../online/room.dart';
 import '../ui/dice_view.dart';
+import '../ui/online_social.dart';
 import '../ui/palette.dart';
 import '../ui/settings_sheet.dart';
 import '../ui/sfx.dart';
+import '../ui/stickers.dart';
 import '../ui/token_view.dart';
+import '../ui/turn_timer_bar.dart';
 import '../ui/winner_screen.dart';
+import 'online_snakes_controller.dart';
 import 'snakes_board.dart';
 import 'snakes_controller.dart';
 import 'snakes_game.dart';
 
-/// A Snake Ludo game on this phone: players along the top, the board as
-/// big as the screen allows (pinch to zoom in further), and the 3D dice
-/// with a status line at the bottom.
+/// A Snake Ludo game, on this phone or online: players along the top, the
+/// board as big as the screen allows (pinch to zoom in further), and the 3D
+/// dice with a status line at the bottom. Online games add chat, stickers,
+/// a turn timer and stand-ins for players who are away.
 class SnakesScreen extends StatefulWidget {
-  const SnakesScreen({super.key, required this.create, required this.rematch});
+  const SnakesScreen({super.key, required this.create, this.rematch, this.title, this.leaveMessage});
 
   /// Pass-and-play for [players] people.
   factory SnakesScreen.local(int players) => SnakesScreen(
@@ -35,18 +42,34 @@ class SnakesScreen extends StatefulWidget {
         rematch: () => SnakesScreen.vsComputer(opponents),
       );
 
-  final SnakesController Function() create;
-  final SnakesScreen Function() rematch;
+  /// An online game in [room].
+  factory SnakesScreen.online(RoomBackend backend, Room room) => SnakesScreen(
+        title: '${tr.snakeLudo} · ${room.code}',
+        create: () => OnlineSnakesController(backend: backend, room: room),
+        leaveMessage: tr.comeBackWithCode(room.code),
+      );
+
+  final SnakesGameController Function() create;
+
+  /// Builds a fresh screen for "Play again", or null to offer only "Home".
+  final SnakesScreen Function()? rematch;
+  final String? title;
+  final String? leaveMessage;
 
   @override
   State<SnakesScreen> createState() => _SnakesScreenState();
 }
 
 class _SnakesScreenState extends State<SnakesScreen> {
-  late final SnakesController game = widget.create()
+  late final SnakesGameController game = widget.create()
     ..addListener(_onChange)
     ..onSound = _onSound;
   bool _resultsShown = false;
+
+  OnlineSnakesController? get _online {
+    final g = game;
+    return g is OnlineSnakesController && g.myColor != null ? g : null;
+  }
 
   void _onSound(GameSound s) {
     Sfx.game(s);
@@ -86,12 +109,18 @@ class _SnakesScreenState extends State<SnakesScreen> {
   Future<void> _showResults() async {
     final choice = await showWinnerScreen(
       context,
-      WinnerInfo(rankings: game.state.rankings, title: game.winnerTitle(), nameOf: game.nameOf),
-      canRematch: true,
+      WinnerInfo(
+        rankings: game.state.rankings,
+        title: game.winnerTitle(),
+        nameOf: game.nameOf,
+        forfeited: game.state.forfeited,
+      ),
+      canRematch: widget.rematch != null,
     );
     if (!mounted) return;
-    if (choice == 'again') {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => widget.rematch()));
+    final rematch = widget.rematch;
+    if (choice == 'again' && rematch != null) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => rematch()));
     } else {
       Navigator.pop(context);
     }
@@ -100,6 +129,24 @@ class _SnakesScreenState extends State<SnakesScreen> {
   Future<void> _confirmLeave() async {
     if (game.state.isOver) {
       Navigator.pop(context);
+      return;
+    }
+    final g = _online;
+    if (g != null && g.state.active.contains(g.myColor)) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr.leaveGame),
+          content: Text(tr.leaveOnlineBody(widget.leaveMessage ?? tr.gameWillBeLost)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, 'stay'), child: Text(tr.stay)),
+            TextButton(onPressed: () => Navigator.pop(context, 'quit'), child: Text(tr.quitGame)),
+            FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: Text(tr.leaveForNow)),
+          ],
+        ),
+      );
+      if (choice == 'quit') await g.forfeit();
+      if ((choice == 'quit' || choice == 'leave') && mounted) Navigator.pop(context);
       return;
     }
     final leave = await showDialog<bool>(
@@ -129,6 +176,7 @@ class _SnakesScreenState extends State<SnakesScreen> {
     final g = game;
     final s = g.state;
     if (s.isOver) return g.winnerTitle();
+    if (g is OnlineSnakesController && g.error != null) return g.error!;
     if (g.notice != null) return g.notice!;
     if (g.rolling) return tr.rolling(g.nameOf(s.current));
     if (!g.isMyTurn) return tr.waitingFor(g.nameOf(s.current));
@@ -138,6 +186,7 @@ class _SnakesScreenState extends State<SnakesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final online = _online;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -145,8 +194,9 @@ class _SnakesScreenState extends State<SnakesScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(tr.snakeLudo),
+          title: Text(widget.title ?? tr.snakeLudo),
           actions: [
+            if (online != null) ...socialActions(context, online),
             IconButton(tooltip: tr.settings, icon: const Icon(Icons.tune), onPressed: () => showSettingsSheet(context)),
           ],
         ),
@@ -175,9 +225,35 @@ class _SnakesScreenState extends State<SnakesScreen> {
                         child: SizedBox(
                           width: w,
                           height: h,
-                          child: InteractiveViewer(
-                            maxScale: 3,
-                            child: _board(Size(w, h)),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: InteractiveViewer(
+                                  maxScale: 3,
+                                  child: _board(Size(w, h)),
+                                ),
+                              ),
+                              if (online?.popup case final p?)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: Center(
+                                      child: StickerPopup(
+                                        key: ValueKey(p.key),
+                                        id: p.reaction.emoji,
+                                        label: online!.shortNameOf(p.from),
+                                        duration: RoomSocial.bubbleTime,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (online?.chatToast case final m?)
+                                Positioned(
+                                  left: 8,
+                                  right: 8,
+                                  top: 8,
+                                  child: ChatToast(game: online!, message: m, onTap: () => openChat(context, online)),
+                                ),
+                            ],
                           ),
                         ),
                       );
@@ -214,6 +290,10 @@ class _SnakesScreenState extends State<SnakesScreen> {
     final active = !s.isOver && s.current == c;
     final pos = game.spotOf(c).square;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final online = _online;
+    final tag = game.tagOf(c);
+    final gone = s.forfeited.contains(c);
+    final warn = tag == tr.away || tag == tr.left;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
@@ -225,7 +305,10 @@ class _SnakesScreenState extends State<SnakesScreen> {
       ),
       child: Row(
         children: [
-          SizedBox(width: 28, height: 28, child: TokenView(color: c, size: 28, glow: active)),
+          Opacity(
+            opacity: gone ? 0.35 : 1,
+            child: SizedBox(width: 28, height: 28, child: TokenView(color: c, size: 28, glow: active)),
+          ),
           const SizedBox(width: 3),
           Expanded(
             child: Column(
@@ -239,11 +322,19 @@ class _SnakesScreenState extends State<SnakesScreen> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    pos == 0 ? tr.start : tr.square(pos),
+                    warn ? tag! : (pos == 0 ? tr.start : tr.square(pos)),
                     maxLines: 1,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: dark ? c.light : c.dark),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: warn ? Colors.red.shade400 : (dark ? c.light : c.dark),
+                    ),
                   ),
                 ),
+                if (online != null && active) ...[
+                  const SizedBox(height: 3),
+                  TurnTimerBar(startedAt: online.turnStartedAt, limit: online.turnTimeout, color: c.dark),
+                ],
               ],
             ),
           ),

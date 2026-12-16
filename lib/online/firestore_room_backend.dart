@@ -72,7 +72,7 @@ class FirestoreRoomBackend implements RoomBackend {
   DocumentReference<Map<String, dynamic>> _ref(String code) => _db.collection('rooms').doc(code);
 
   @override
-  Future<String> createRoom({required int maxPlayers, required String name}) async {
+  Future<String> createRoom({required int maxPlayers, required String name, GameKind game = GameKind.classic}) async {
     await signIn();
     for (var attempt = 0; attempt < 5; attempt++) {
       final code = Room.generateCode();
@@ -83,6 +83,7 @@ class FirestoreRoomBackend implements RoomBackend {
           'hostUid': uid,
           'status': RoomStatus.lobby.name,
           'maxPlayers': maxPlayers,
+          'game': game.name,
           'players': {
             uid: {'name': name, 'color': Room.seatOrder(maxPlayers).first.name},
           },
@@ -122,6 +123,7 @@ class FirestoreRoomBackend implements RoomBackend {
         hostUid: room.hostUid,
         status: room.status,
         maxPlayers: room.maxPlayers,
+        game: room.game,
         players: {
           ...room.players,
           uid: RoomPlayer(uid: uid, name: name, color: color),

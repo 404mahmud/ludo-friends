@@ -4,6 +4,9 @@ import '../engine/engine.dart';
 
 enum RoomStatus { lobby, playing, finished }
 
+/// Which game a room (or the players page) is for.
+enum GameKind { classic, snakes }
+
 class RoomPlayer {
   const RoomPlayer({required this.uid, required this.name, required this.color});
 
@@ -55,12 +58,17 @@ class Room {
     this.turn,
     this.reactions = const {},
     this.chat = const [],
+    this.game = GameKind.classic,
   });
 
   final String code;
   final String hostUid;
   final RoomStatus status;
   final int maxPlayers;
+
+  /// Classic Ludo or Snake Ludo. Rooms from before Snake Ludo existed are
+  /// classic.
+  final GameKind game;
 
   /// Seated players by uid.
   final Map<String, RoomPlayer> players;
@@ -141,6 +149,7 @@ class Room {
       hostUid: m['hostUid'] as String,
       status: RoomStatus.values.byName(m['status'] as String),
       maxPlayers: m['maxPlayers'] as int,
+      game: GameKind.values.asNameMap()[m['game']] ?? GameKind.classic,
       players: players,
       colors: [
         for (final c in (m['colors'] as List<dynamic>? ?? [])) PlayerColor.values.byName(c as String),
@@ -173,7 +182,7 @@ abstract interface class RoomBackend {
   Future<void> signIn();
 
   /// Create a room and take the first seat. Returns the room code.
-  Future<String> createRoom({required int maxPlayers, required String name});
+  Future<String> createRoom({required int maxPlayers, required String name, GameKind game = GameKind.classic});
 
   /// Take a free seat, or get your seat back if you were already in.
   Future<Room> joinRoom(String code, {required String name});

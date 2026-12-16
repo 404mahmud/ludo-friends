@@ -75,4 +75,26 @@ void main() {
     expect(s.rankings, [PlayerColor.yellow, PlayerColor.blue, PlayerColor.red]);
     expect(s.lastMove!.kind, SnakesMoveKind.win);
   });
+
+  test('replaying online actions gives the same game', () {
+    final s = SnakesState.replay(
+      [PlayerColor.green, PlayerColor.red],
+      [const RollAction(PlayerColor.green, 4), const RollAction(PlayerColor.red, 6), const RollAction(PlayerColor.red, 2)],
+    );
+    expect(s.positions[PlayerColor.green], 14);
+    expect(s.positions[PlayerColor.red], 8);
+    expect(s.current, PlayerColor.green);
+    expect(() => s.apply(const RollAction(PlayerColor.red, 3)), throwsStateError);
+  });
+
+  test('a player who quits is skipped; the last one left wins', () {
+    var s = SnakesState.newGame(playerCount: 3).forfeit(PlayerColor.yellow);
+    expect(s.current, PlayerColor.red);
+    s = s.roll(2);
+    expect(s.current, PlayerColor.blue); // yellow skipped
+    s = s.forfeit(PlayerColor.blue);
+    expect(s.isOver, isTrue);
+    expect(s.winner, PlayerColor.red);
+    expect(s.rankings, [PlayerColor.red, PlayerColor.blue, PlayerColor.yellow]);
+  });
 }

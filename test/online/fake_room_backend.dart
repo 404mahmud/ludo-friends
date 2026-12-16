@@ -39,6 +39,7 @@ class FakeServer {
         hostUid: r.hostUid,
         status: status ?? r.status,
         maxPlayers: r.maxPlayers,
+        game: r.game,
         players: players ?? r.players,
         colors: colors ?? r.colors,
         actions: actions ?? r.actions,
@@ -77,13 +78,14 @@ class _FakeBackend implements RoomBackend {
   }
 
   @override
-  Future<String> createRoom({required int maxPlayers, required String name}) async {
+  Future<String> createRoom({required int maxPlayers, required String name, GameKind game = GameKind.classic}) async {
     final code = 'ROOM${server._nextCode++}'.padRight(6, 'X');
     server._put(Room(
       code: code,
       hostUid: uid,
       status: RoomStatus.lobby,
       maxPlayers: maxPlayers,
+      game: game,
       players: {uid: RoomPlayer(uid: uid, name: name, color: Room.seatOrder(maxPlayers).first)},
     ));
     return code;

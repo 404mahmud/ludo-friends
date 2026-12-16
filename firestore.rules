@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Ludo Friends: who may read and write game rooms.
 //
-// rooms/{code} holds the players, the list of actions (rolls and moves) and
+// rooms/{code} holds the game (classic or snakes), the players, the list of actions (rolls and moves) and
 // whose turn it is. Every phone replays the actions to rebuild the board.
 // These rules make sure that:
 //   * only signed-in (anonymous) players can touch rooms,
@@ -32,6 +32,7 @@ service cloud.firestore {
         return d.hostUid == request.auth.uid
           && d.status == 'lobby'
           && d.maxPlayers in [2, 4]
+          && d.get('game', 'classic') in ['classic', 'snakes']
           && d.players.keys().hasOnly([request.auth.uid])
           && d.actions.size() == 0
           && code.size() == 6;
