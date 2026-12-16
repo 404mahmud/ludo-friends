@@ -6,6 +6,9 @@ import '../engine/engine.dart';
 
 typedef MovingToken = ({PlayerColor color, int index, int progress});
 
+/// Moments worth a sound effect.
+enum GameSound { roll, step, capture, home, finish, reaction }
+
 /// Shared base for local and online games.
 ///
 /// It owns the [GameState] shown on screen and knows how to *present* an
@@ -45,8 +48,28 @@ abstract class GameController extends ChangeNotifier {
   /// Whether the person holding this phone may act for the current player.
   bool get isMyTurn;
 
+  /// The colour of the person holding this phone, if there is exactly one
+  /// (online, or playing the computer). Null for pass-and-play.
+  PlayerColor? get me => null;
+
   /// Display name for a seat.
   String nameOf(PlayerColor c) => colorLabel(c);
+
+  /// Name for tight spaces such as the corner panels.
+  String shortNameOf(PlayerColor c) => nameOf(c);
+
+  /// A word under the name in the panel, if any (e.g. Computer, Away).
+  String? tagOf(PlayerColor c) => null;
+
+  /// Headline for the end of the game.
+  String winnerTitle() {
+    final w = state.rankings.first;
+    return w == me ? 'You win!' : '${nameOf(w)} wins!';
+  }
+
+  /// Called at moments worth a sound effect.
+  void Function(GameSound sound)? onSound;
+  void _sound(GameSound s) => onSound?.call(s);
 
   Future<void> roll();
   Future<void> move(int index);
@@ -92,6 +115,7 @@ abstract class GameController extends ChangeNotifier {
     rolling = true;
     notice = null;
     diceOwner = action.player;
+    _sound(GameSound.roll);
     notify();
     await pause(450);
     if (_stale(e)) return;
@@ -127,6 +151,7 @@ abstract class GameController extends ChangeNotifier {
 
     for (final p in hops) {
       _moving = (color: player, index: action.tokenIndex, progress: p);
+      _sound(GameSound.step);
       notify();
       await pause(140);
       if (_stale(e)) return;
@@ -136,10 +161,13 @@ abstract class GameController extends ChangeNotifier {
     _moving = null;
     if (_opponentsInBase(next, player) > _opponentsInBase(state, player)) {
       notice = '${nameOf(player)} captured a token!';
+      _sound(GameSound.capture);
     } else if (next.rankings.contains(player) && !state.rankings.contains(player)) {
       notice = '${nameOf(player)} finished ${ordinal(next.rankings.indexOf(player))}!';
+      _sound(GameSound.finish);
     } else if (to == Board.homeProgress) {
       notice = 'Token home!';
+      _sound(GameSound.home);
     }
     _commit(next);
     notify();

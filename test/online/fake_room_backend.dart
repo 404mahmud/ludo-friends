@@ -31,6 +31,7 @@ class FakeServer {
     List<GameAction>? actions,
     PlayerColor? turn,
     bool clearTurn = false,
+    Map<String, Reaction>? reactions,
   }) =>
       Room(
         code: r.code,
@@ -41,6 +42,7 @@ class FakeServer {
         colors: colors ?? r.colors,
         actions: actions ?? r.actions,
         turn: clearTurn ? null : (turn ?? r.turn),
+        reactions: reactions ?? r.reactions,
       );
 }
 
@@ -54,6 +56,13 @@ class _FakeBackend implements RoomBackend {
 
   @override
   Future<void> signIn() async {}
+
+  @override
+  Future<void> react(String code, String emoji, int n) async {
+    final room = server._get(code);
+    if (!room.players.containsKey(uid)) throw StateError('not in this room');
+    server._put(server._copy(room, reactions: {...room.reactions, uid: (emoji: emoji, n: n)}));
+  }
 
   @override
   Future<String> createRoom({required int maxPlayers, required String name}) async {

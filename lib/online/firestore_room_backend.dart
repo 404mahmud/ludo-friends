@@ -21,6 +21,10 @@ class FirestoreRoomBackend implements RoomBackend {
   @override
   String get uid => _auth.currentUser!.uid;
 
+  @override
+  Future<void> react(String code, String emoji, int n) =>
+      _ref(code).update({'reactions.$uid': {'e': emoji, 'n': n}});
+
   bool _tidied = false;
 
   @override

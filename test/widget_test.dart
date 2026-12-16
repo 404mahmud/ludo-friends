@@ -39,6 +39,7 @@ void main() {
 
   testWidgets('online button explains when Firebase is not set up', (tester) async {
     await tester.pumpWidget(const LudoApp());
+    await tester.ensureVisible(find.text('Create or join with a code'));
     await tester.tap(find.text('Create or join with a code'));
     await tester.pump();
     expect(find.text('Online play isn\'t set up yet'), findsOneWidget);
@@ -49,6 +50,7 @@ void main() {
     final server = FakeServer();
     await tester.pumpWidget(LudoApp(onlineBackend: server.phone('alice')));
 
+    await tester.ensureVisible(find.text('Create or join with a code'));
     await tester.tap(find.text('Create or join with a code'));
     await pumpFor(tester, const Duration(seconds: 1));
     expect(find.byType(OnlineMenuScreen), findsOneWidget);

@@ -13,11 +13,10 @@ class HomeScreen extends StatelessWidget {
   /// Null when online play isn't set up (no Firebase config).
   final RoomBackend? onlineBackend;
 
-  void _startLocal(BuildContext context, int players) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => GameScreen.local(players)),
-    );
+  void _startLocal(BuildContext context, int players) => _push(context, GameScreen.local(players));
+
+  void _push(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
   void _openOnline(BuildContext context) {
@@ -92,6 +91,30 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 32),
+                  Text('Play the computer', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ModeButton(
+                          label: '1 opponent',
+                          colors: const [PlayerColor.red, PlayerColor.yellow],
+                          tonal: true,
+                          onTap: () => _push(context, GameScreen.vsComputer(1)),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ModeButton(
+                          label: '3 opponents',
+                          colors: PlayerColor.values,
+                          tonal: true,
+                          onTap: () => _push(context, GameScreen.vsComputer(3)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
                   Text('Play online', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
@@ -111,21 +134,20 @@ class HomeScreen extends StatelessWidget {
 }
 
 class _ModeButton extends StatelessWidget {
-  const _ModeButton({required this.label, required this.colors, required this.onTap});
+  const _ModeButton({required this.label, required this.colors, required this.onTap, this.tonal = false});
 
   final String label;
   final List<PlayerColor> colors;
   final VoidCallback onTap;
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      child: Column(
+    final style = FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    );
+    final content = Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -146,7 +168,9 @@ class _ModeButton extends StatelessWidget {
           const SizedBox(height: 8),
           Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         ],
-      ),
-    );
+      );
+    return tonal
+        ? FilledButton.tonal(onPressed: onTap, style: style, child: content)
+        : FilledButton(onPressed: onTap, style: style, child: content);
   }
 }

@@ -198,6 +198,23 @@ void main() {
       b.dispose();
     });
 
+    test('a rejection that arrives mid-animation is undone too', () async {
+      final a = OnlineGameController(
+        backend: alice,
+        room: server.rooms[code]!,
+        rollDice: dice([3]),
+        speed: 0.3, // the dice tumble (~135ms) outlasts the 5ms rollback
+      );
+      await settle();
+      server.rejectNextSubmit = true;
+      await a.roll();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(a.state.currentPlayer, red);
+      expect(a.state.phase, TurnPhase.roll);
+      expect(a.canRoll, isTrue);
+      a.dispose();
+    });
+
     test('if a player goes quiet, the other phone plays for them', () async {
       final a = OnlineGameController(
         backend: alice,
@@ -246,6 +263,44 @@ void main() {
       expect(a.state.isOver, isTrue);
       expect(a.state.rankings, [red, yellow]);
       expect(server.rooms[code]!.status, RoomStatus.finished);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('reactions pop up on every phone, then fade', () async {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      await settle();
+      await b.react('😂');
+      await settle();
+      expect(a.bubbles[yellow]?.emoji, '😂');
+      expect(b.bubbles[yellow]?.emoji, '😂');
+      await b.react('🔥'); // too soon after the last one: ignored
+      await settle();
+      expect(a.bubbles[yellow]?.emoji, '😂');
+      await Future<void>.delayed(OnlineGameController.bubbleTime + const Duration(milliseconds: 50));
+      expect(a.bubbles, isEmpty);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('old reactions are not replayed on joining', () async {
+      final b = phone(bob, []);
+      await settle();
+      await b.react('👍');
+      await settle();
+      final a = phone(alice, []);
+      await settle();
+      expect(a.bubbles, isEmpty);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('the board turns so your own colour is at the bottom', () {
+      final a = phone(alice, []);
+      final b = phone(bob, []);
+      expect(a.me, red);
+      expect(b.me, yellow);
       a.dispose();
       b.dispose();
     });

@@ -12,6 +12,13 @@ class RoomPlayer {
   final PlayerColor color;
 }
 
+/// An emoji someone sent. [n] counts their reactions, so sending the same
+/// emoji twice still shows twice.
+typedef Reaction = ({String emoji, int n});
+
+/// Emoji players can send during a game.
+const reactionEmoji = ['👍', '😂', '😮', '😡', '😭', '🎉', '🙏', '🔥'];
+
 class RoomException implements Exception {
   RoomException(this.message);
   final String message;
@@ -33,6 +40,7 @@ class Room {
     this.colors = const [],
     this.actions = const [],
     this.turn,
+    this.reactions = const {},
   });
 
   final String code;
@@ -49,6 +57,9 @@ class Room {
 
   /// Whose turn it is (lets security rules check who may write next).
   final PlayerColor? turn;
+
+  /// Each player's latest emoji reaction, by uid.
+  final Map<String, Reaction> reactions;
 
   /// Characters for room codes: no 0/O or 1/I/L to avoid mix-ups.
   static const codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -119,6 +130,10 @@ class Room {
       ],
       actions: rawActions.map(GameAction.fromJson).toList(),
       turn: turn == null ? null : PlayerColor.values.byName(turn),
+      reactions: {
+        for (final e in (m['reactions'] as Map<String, dynamic>? ?? {}).entries)
+          if (e.value case {'e': final String emoji, 'n': final int n}) e.key: (emoji: emoji, n: n),
+      },
     );
   }
 
@@ -145,6 +160,9 @@ abstract interface class RoomBackend {
   Future<void> startGame(String code);
 
   Stream<Room> watch(String code);
+
+  /// Show [emoji] to everyone in the room. [n] is this player's reaction count.
+  Future<void> react(String code, String emoji, int n);
 
   /// Append the action numbered [index] and record whose turn is next.
   Future<void> submit(

@@ -25,8 +25,11 @@ class OnlineGameController extends GameController {
         super(GameState.replay(room.colors, room.actions)) {
     // Rejoining mid-game: jump to the current position without animating.
     _presented = room.actions.length;
+    _shown.addAll(room.actions);
     _seenActions = room.actions.length;
     if (state.phase == TurnPhase.move) diceValue = state.lastRoll;
+    room.reactions.forEach((uid, r) => _seenReactions[uid] = r.n); // don't replay old ones
+    _myReactions = room.reactions[backend.uid]?.n ?? 0;
     _sub = backend.watch(room.code).listen(_onRoom, onError: _onError);
     _scheduleStandIn();
   }
@@ -46,6 +49,9 @@ class OnlineGameController extends GameController {
 
   late final StreamSubscription<Room> _sub;
   int _presented = 0;
+
+  /// Actions on screen, including one still animating.
+  final List<GameAction> _shown = [];
   int _seenActions = 0;
   bool _draining = false;
   bool _sending = false;
@@ -53,6 +59,16 @@ class OnlineGameController extends GameController {
 
   /// When the current turn (or step of it) began, as seen by this phone.
   DateTime turnStartedAt = DateTime.now();
+
+  /// Emoji currently floating over each player's panel.
+  final Map<PlayerColor, Reaction> bubbles = {};
+  final Map<String, int> _seenReactions = {};
+  final Map<PlayerColor, Timer> _bubbleTimers = {};
+  int _myReactions = 0;
+  DateTime _lastReaction = DateTime(2000);
+
+  /// How long a reaction stays on screen.
+  static const bubbleTime = Duration(milliseconds: 2500);
 
   /// Set when sending an action fails.
   String? error;
@@ -76,6 +92,9 @@ class OnlineGameController extends GameController {
   bool isMe(PlayerColor c) => c == myColor;
 
   @override
+  PlayerColor? get me => myColor;
+
+  @override
   String nameOf(PlayerColor c) {
     final p = _room.playerAt(c);
     if (p == null) return GameController.colorLabel(c);
@@ -83,6 +102,10 @@ class OnlineGameController extends GameController {
   }
 
   /// Name without the "(you)" tag, for tight spaces.
+  @override
+  String? tagOf(PlayerColor c) => isAway(c) ? 'Away' : isMe(c) ? 'You' : null;
+
+  @override
   String shortNameOf(PlayerColor c) => _room.playerAt(c)?.name ?? GameController.colorLabel(c);
 
   @override
@@ -106,6 +129,42 @@ class OnlineGameController extends GameController {
       ForfeitAction(myColor!),
       from: GameState.replay(_room.colors, _room.actions),
     );
+  }
+
+  /// Send an emoji to everyone. Ignored if sent too quickly after the last.
+  Future<void> react(String emoji) async {
+    if (myColor == null) return;
+    final now = DateTime.now();
+    if (now.difference(_lastReaction) < const Duration(milliseconds: 800)) return;
+    _lastReaction = now;
+    final n = ++_myReactions;
+    _seenReactions[backend.uid] = n;
+    _showBubble(myColor!, (emoji: emoji, n: n));
+    try {
+      await backend.react(_room.code, emoji, n);
+    } catch (_) {
+      // Reactions are just for fun; a lost one doesn't matter.
+    }
+  }
+
+  void _showBubble(PlayerColor c, Reaction r) {
+    bubbles[c] = r;
+    onSound?.call(GameSound.reaction);
+    _bubbleTimers[c]?.cancel();
+    _bubbleTimers[c] = Timer(bubbleTime, () {
+      bubbles.remove(c);
+      notify();
+    });
+    notify();
+  }
+
+  void _checkReactions(Room room) {
+    room.reactions.forEach((uid, r) {
+      if (_seenReactions[uid] == r.n) return;
+      _seenReactions[uid] = r.n;
+      final c = room.colorOf(uid);
+      if (c != null) _showBubble(c, r);
+    });
   }
 
   Future<void> _send(GameAction action, {GameState? from}) async {
@@ -133,18 +192,32 @@ class OnlineGameController extends GameController {
 
   void _onRoom(Room room) {
     _room = room;
+    _checkReactions(room);
     if (room.actions.length != _seenActions) {
       _seenActions = room.actions.length;
       turnStartedAt = DateTime.now();
     }
-    if (room.actions.length < _presented) {
+    if (_divergedFrom(room.actions)) {
       // Firestore showed our move straight away, then the server rejected
       // it and took it back: return to the server's version of the game.
       _presented = room.actions.length;
+      _shown
+        ..clear()
+        ..addAll(room.actions);
       resync(GameState.replay(room.colors, room.actions));
     }
     notify();
     _drain();
+  }
+
+  /// True if something we showed (or are showing) is not in the server's
+  /// history: a write we saw early was turned down and taken back.
+  bool _divergedFrom(List<GameAction> actions) {
+    if (actions.length < _shown.length) return true;
+    for (var i = 0; i < _shown.length; i++) {
+      if (actions[i] != _shown[i]) return true;
+    }
+    return false;
   }
 
   void _onError(Object e) {
@@ -161,6 +234,7 @@ class OnlineGameController extends GameController {
     while (_presented < _room.actions.length) {
       final e = epoch;
       final action = _room.actions[_presented];
+      _shown.add(action);
       await present(action);
       if (disposed) return;
       if (e != epoch) continue; // resynced meanwhile; _presented was reset
@@ -216,6 +290,9 @@ class OnlineGameController extends GameController {
   @override
   void dispose() {
     _standIn?.cancel();
+    for (final t in _bubbleTimers.values) {
+      t.cancel();
+    }
     _sub.cancel();
     super.dispose();
   }

@@ -3,19 +3,47 @@ import 'game_controller.dart';
 
 export 'game_controller.dart' show MovingToken;
 
-/// Pass-and-play on one phone: whoever holds it plays the current colour.
+/// A game on one phone: pass-and-play, or against the computer. Seats in
+/// [bots] are played by [Bot]; every other seat by whoever holds the phone.
 class LocalGameController extends GameController {
   LocalGameController({
     required int playerCount,
+    this.bots = const {},
     int Function()? rollDice,
     super.speed,
   })  : _rollDice = rollDice ?? GameController.randomRoll,
-        super(GameState.newGame(playerCount: playerCount));
+        super(GameState.newGame(playerCount: playerCount)) {
+    if (bots.contains(state.currentPlayer)) _playBots();
+  }
 
+  /// Seats the computer plays.
+  final Set<PlayerColor> bots;
   final int Function() _rollDice;
 
+  bool get vsComputer => bots.isNotEmpty;
+
   @override
-  bool get isMyTurn => !state.isOver;
+  PlayerColor? get me {
+    if (!vsComputer) return null;
+    final humans = state.players.where((p) => !bots.contains(p)).toList();
+    return humans.length == 1 ? humans.single : null;
+  }
+
+  @override
+  bool get isMyTurn => !state.isOver && !bots.contains(state.currentPlayer);
+
+  @override
+  String nameOf(PlayerColor c) {
+    if (bots.contains(c)) return '${GameController.colorLabel(c)} (computer)';
+    if (c == me) return 'You';
+    return GameController.colorLabel(c);
+  }
+
+  @override
+  String shortNameOf(PlayerColor c) => c == me ? 'You' : GameController.colorLabel(c);
+
+  @override
+  String? tagOf(PlayerColor c) => bots.contains(c) ? 'Computer' : null;
 
   @override
   Future<void> roll() async {
@@ -30,8 +58,7 @@ class LocalGameController extends GameController {
       await presentMove(MoveAction(state.currentPlayer, state.legalMoves().first));
       if (disposed) return;
     }
-    busy = false;
-    notify();
+    await _playBots();
   }
 
   @override
@@ -40,6 +67,26 @@ class LocalGameController extends GameController {
     busy = true;
     notify();
     await presentMove(MoveAction(state.currentPlayer, index));
+    if (disposed) return;
+    await _playBots();
+  }
+
+  /// Let the computer take every turn up to the next human one.
+  Future<void> _playBots() async {
+    busy = true;
+    notify();
+    while (!disposed && !state.isOver && bots.contains(state.currentPlayer)) {
+      final p = state.currentPlayer;
+      if (state.phase == TurnPhase.roll) {
+        await pause(600);
+        if (disposed) return;
+        await presentRoll(RollAction(p, _rollDice()));
+      } else {
+        await pause(400);
+        if (disposed) return;
+        await presentMove(MoveAction(p, Bot.chooseMove(state)));
+      }
+    }
     if (disposed) return;
     busy = false;
     notify();

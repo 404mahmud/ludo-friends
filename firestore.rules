@@ -11,7 +11,8 @@ rules_version = '2';
 //   * only the player whose turn it is can add the next action, one at a
 //     time, without changing earlier ones,
 //   * other players may stand in for someone who has gone quiet for 25s,
-//   * anyone may quit, but only for themselves.
+//   * anyone may quit, but only for themselves,
+//   * players may post an emoji reaction, only under their own id.
 // Rooms carry an expireAt time; once it has passed, any signed-in player
 // may delete the room (the app tidies up a few each time it goes online).
 service cloud.firestore {
@@ -104,7 +105,20 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if signedIn() && validCreate();
-      allow update: if signedIn() && (isJoin() || isStart() || isAction());
+      // An emoji reaction: a seated player sets only their own entry.
+      function isReact() {
+        let before = resource.data.get('reactions', {});
+        let after = request.resource.data.reactions;
+        let mine = after[request.auth.uid];
+        return request.auth.uid in resource.data.players
+          && changedKeys().hasOnly(['reactions'])
+          && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+          && mine.keys().hasOnly(['e', 'n'])
+          && mine.e is string && mine.e.size() <= 16
+          && mine.n is int;
+      }
+
+      allow update: if signedIn() && (isJoin() || isStart() || isAction() || isReact());
       // Any signed-in player may clear away a room once it has expired.
       allow delete: if signedIn()
         && resource.data.get('expireAt', null) is timestamp

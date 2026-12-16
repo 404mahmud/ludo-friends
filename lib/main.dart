@@ -6,10 +6,12 @@ import 'firebase_config.dart';
 import 'online/firestore_room_backend.dart';
 import 'online/room.dart';
 import 'ui/home_screen.dart';
+import 'ui/sfx.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  Sfx.init(); // loads in the background; the game works without it
 
   RoomBackend? backend;
   final options = FirebaseConfig.android;
