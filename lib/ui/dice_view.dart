@@ -74,14 +74,18 @@ class _DiceViewState extends State<DiceView> with TickerProviderStateMixin {
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
 
-  /// Slight fixed tilt so the top and right faces show.
+  /// Tilt that shows the top and side faces while it tumbles. Once it has
+  /// landed it turns to face the player straight on ([_tilt] 0); before the
+  /// first roll it rests tilted so it reads as a cube.
   static const _tiltX = 0.42, _tiltY = 0.5;
+  double _tilt = 1, _fromTilt = 1;
 
   @override
   void initState() {
     super.initState();
     final v = widget.value;
     _rolledOnce = v != null;
+    _tilt = _rolledOnce ? 0 : 1;
     if (v != null) {
       _rx = _faceAngles[v]!.$1;
       _ry = _faceAngles[v]!.$2;
@@ -124,6 +128,7 @@ class _DiceViewState extends State<DiceView> with TickerProviderStateMixin {
     _lastTick = elapsed;
     setState(() {
       _spinTime += dt;
+      _tilt = min(1, _tilt + dt * 5);
       _rx += _vx * dt;
       _ry += _vy * dt;
     });
@@ -147,6 +152,7 @@ class _DiceViewState extends State<DiceView> with TickerProviderStateMixin {
       return t;
     }
 
+    _fromTilt = _tilt;
     _fromX = _rx;
     _fromY = _ry;
     _toX = ahead(_rx, tx, _vx);
@@ -156,7 +162,9 @@ class _DiceViewState extends State<DiceView> with TickerProviderStateMixin {
 
   void _onLand() {
     final t = Curves.easeOutBack.transform(_land.value);
+    final flat = Curves.easeInOutCubic.transform(_land.value);
     setState(() {
+      _tilt = _rolledOnce ? _fromTilt * (1 - flat) : _fromTilt;
       _rx = _fromX + (_toX - _fromX) * t;
       _ry = _fromY + (_toY - _fromY) * t;
     });
@@ -239,8 +247,8 @@ class _DiceViewState extends State<DiceView> with TickerProviderStateMixin {
 
   Widget _cube(double edge) {
     final h = edge / 2;
-    final rotation = Matrix4.rotationX(_tiltX)
-      ..multiply(Matrix4.rotationY(-_tiltY))
+    final rotation = Matrix4.rotationX(_tiltX * _tilt)
+      ..multiply(Matrix4.rotationY(-_tiltY * _tilt))
       ..multiply(Matrix4.rotationX(_rx))
       ..multiply(Matrix4.rotationY(_ry));
     final view = Matrix4.identity()
