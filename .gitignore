@@ -50,3 +50,8 @@ app.*.map.json
 # Firebase client config (copied into lib/firebase_config.dart)
 google-services.json
 android/app/google-services.json
+
+# Built APKs to share
+/release/
+# Firebase deploy cache
+/.firebase/

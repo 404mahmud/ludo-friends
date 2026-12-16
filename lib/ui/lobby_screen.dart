@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../online/invite.dart';
+
 import '../engine/engine.dart';
 import '../game/online_game_controller.dart';
 import '../online/room.dart';
@@ -77,9 +79,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code copied')));
   }
 
-  void _share() => SharePlus.instance.share(ShareParams(
-        text: 'Play Ludo with me! Open Ludo Friends, tap "Play online" and join with code ${widget.code}',
-      ));
+  void _share() => SharePlus.instance.share(ShareParams(text: Invite.shareText(widget.code)));
 
   @override
   Widget build(BuildContext context) {

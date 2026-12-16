@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ludofriends.ludo_friends",
+      "sha256_cert_fingerprints": [
+        "A3:53:E0:46:6E:E8:CF:BE:B5:88:BC:2A:93:AA:FB:62:24:A9:F1:68:6A:DF:14:D5:97:93:B2:EB:4E:19:5E:93"
+      ]
+    }
+  }
+]

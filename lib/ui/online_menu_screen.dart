@@ -7,9 +7,12 @@ import 'lobby_screen.dart';
 
 /// Pick a name, then create a game (and get a code) or join one with a code.
 class OnlineMenuScreen extends StatefulWidget {
-  const OnlineMenuScreen({super.key, required this.backend});
+  const OnlineMenuScreen({super.key, required this.backend, this.invitedCode});
 
   final RoomBackend backend;
+
+  /// Set when the app was opened from an invite link.
+  final String? invitedCode;
 
   @override
   State<OnlineMenuScreen> createState() => _OnlineMenuScreenState();
@@ -19,7 +22,7 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
   static const _nameKey = 'playerName';
 
   final _name = TextEditingController();
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: widget.invitedCode);
   int _players = 2;
   bool _working = false;
 
@@ -108,6 +111,31 @@ class _OnlineMenuScreenState extends State<OnlineMenuScreen> {
                   prefixIcon: Icon(Icons.person),
                 ),
               ),
+              if (widget.invitedCode != null) ...[
+                const SizedBox(height: 8),
+                Card(
+                  color: theme.colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('You\'re invited!', style: theme.textTheme.titleLarge),
+                        const SizedBox(height: 4),
+                        Text('Enter your name above, then join game ${widget.invitedCode}.'),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _join,
+                          icon: const Icon(Icons.login),
+                          label: Text('Join game ${widget.invitedCode}'),
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               const SizedBox(height: 16),
               Text('Start a new game', style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),

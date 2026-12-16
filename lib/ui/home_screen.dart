@@ -1,17 +1,50 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
+import '../online/invite.dart';
 import '../online/room.dart';
 import 'game_screen.dart';
 import 'online_menu_screen.dart';
 import 'palette.dart';
 import 'token_view.dart';
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, this.onlineBackend});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.onlineBackend, this.inviteLinks});
 
   /// Null when online play isn't set up (no Firebase config).
   final RoomBackend? onlineBackend;
+
+  /// Links the app was opened with (invite links), if any.
+  final Stream<Uri>? inviteLinks;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  StreamSubscription<Uri>? _links;
+
+  @override
+  void initState() {
+    super.initState();
+    _links = widget.inviteLinks?.listen(_onLink, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    super.dispose();
+  }
+
+  /// Opened from an invite: show "Join game" with the code filled in, on top
+  /// of whatever is open (a game in progress is kept, not thrown away).
+  void _onLink(Uri uri) {
+    final code = Invite.codeFrom(uri);
+    if (code == null || !mounted) return;
+    _openOnline(context, invitedCode: code);
+  }
 
   void _startLocal(BuildContext context, int players) => _push(context, GameScreen.local(players));
 
@@ -19,8 +52,8 @@ class HomeScreen extends StatelessWidget {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
-  void _openOnline(BuildContext context) {
-    final backend = onlineBackend;
+  void _openOnline(BuildContext context, {String? invitedCode}) {
+    final backend = widget.onlineBackend;
     if (backend == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Online play isn\'t set up yet')),
@@ -29,7 +62,7 @@ class HomeScreen extends StatelessWidget {
     }
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => OnlineMenuScreen(backend: backend)),
+      MaterialPageRoute(builder: (_) => OnlineMenuScreen(backend: backend, invitedCode: invitedCode)),
     );
   }
 
