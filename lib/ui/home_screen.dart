@@ -207,6 +207,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 18),
+                    _entrance(4, const CreditLine()),
                   ],
                 ),
               ),

@@ -306,3 +306,15 @@ class _ChoiceButtonState extends State<ChoiceButton> with SingleTickerProviderSt
     );
   }
 }
+
+/// The credit at the bottom of the home screen and the settings.
+class CreditLine extends StatelessWidget {
+  const CreditLine({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+        'Experimented by 53Z4N',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12, fontWeight: FontWeight.w600),
+      );
+}

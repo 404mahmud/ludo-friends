@@ -130,6 +130,17 @@ void main() {
     expect(find.text('Snake Ludo'), findsOneWidget);
   });
 
+  testWidgets('the credit is at the bottom of the home screen and the settings', (tester) async {
+    await tester.pumpWidget(const LudoApp());
+    await pumpFor(tester, const Duration(milliseconds: 1500));
+    await tester.scrollUntilVisible(find.text('Experimented by 53Z4N'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.byTooltip('Settings'), -200, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.byTooltip('Settings'));
+    await pumpFor(tester, const Duration(milliseconds: 1500));
+    await tester.ensureVisible(find.text('Experimented by 53Z4N').last);
+    expect(find.text('Experimented by 53Z4N').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('settings: tap a row to switch music off, tap a tile to change language', (tester) async {
     addTearDown(() {
       AppSettings.music.value = true;

@@ -170,6 +170,8 @@ class _SettingsSheetState extends State<_SettingsSheet> with SingleTickerProvide
                     motion: _Motion.shake,
                   ),
                 ),
+                const SizedBox(height: 16),
+                entrance(_enter, 5, const CreditLine()),
               ],
             ),
           ),
