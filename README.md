@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="#what-it-does"><b>What it does</b></a> ·
+  <a href="#install"><b>Install</b></a> ·
   <a href="#how-to-play"><b>How to play</b></a> ·
   <a href="#build-it-yourself"><b>Build it yourself</b></a> ·
   <a href="#for-developers"><b>For developers</b></a>
@@ -26,6 +27,16 @@
 - **Nobody holds up the game:** if a player is away for 30 seconds, another phone plays their turn. They can come back with the same code
 - **English and Bangla**, with light and dark themes
 - **3D dice**, music, sound effects and vibration, each of which can be turned off
+
+## Install
+
+You need a phone with Android 7.0 or newer. The game isn't on Google Play, so you install it from a file.
+
+1. **Download it on your phone:** [**LudoFriends.apk**](https://github.com/404mahmud/ludo-friends/releases/latest/download/LudoFriends.apk) (latest version, about 56 MB). Older versions are on the [Releases page](https://github.com/404mahmud/ludo-friends/releases).
+2. **Open the file.** If Android asks, allow your browser to install apps from this source.
+3. **Tap Install**, then open Ludo Friends.
+
+To update, install the newer file over the old one.
 
 ## How to play
 
